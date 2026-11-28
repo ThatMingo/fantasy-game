@@ -73,6 +73,8 @@ static func compute_crit_chance(packet: CombatTypes.DamagePacket, attacker_stats
 		var pts: float = get_attribute_value(attacker_stats, "critical_chance")
 		if pts > 0.0:
 			stats_chance = 0.05 + pts * 0.03
+	if packet != null and packet.crit_chance >= 1.0:
+		return 1.0
 	return clampf(maxf(packet.crit_chance, stats_chance), 0.0, MAX_CRIT_CHANCE)
 
 

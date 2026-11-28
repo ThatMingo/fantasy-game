@@ -296,9 +296,10 @@ func _test_runner_all_active_abilities_and_scaling() -> void:
 	profile.set("mana", 100.0)
 	profile.set("stamina", 100.0)
 
+	enemy1.last_crit = false
 	var hp_before_lv1: float = enemy1.hp
 	_assert(runner.trigger_ability(0, p0.position, Vector3.FORWARD), "stone_slam Lv 1 executes with Greatsword")
-	var dmg_lv1: float = hp_before_lv1 - enemy1.hp
+	var dmg_lv1: float = (hp_before_lv1 - enemy1.hp) / (2.0 if enemy1.last_crit else 1.0)
 	_assert(dmg_lv1 > 0.0, "stone_slam deals damage")
 	_assert(enemy1.status_comp.has_status(Terms.StatusEffectType.SLOW), "stone_slam inflicts Slow")
 	_assert_approx(enemy1.last_stagger, 0.0, "stone_slam Lv 1 does not stagger")
@@ -306,9 +307,10 @@ func _test_runner_all_active_abilities_and_scaling() -> void:
 	runner.step(10.0)
 	profile.set("stamina", 100.0)
 	profile.set("ability_levels", { "stone_slam": 5, "shadow_lunge": 3 })
+	enemy1.last_crit = false
 	var hp_before_final: float = enemy1.hp
 	_assert(runner.trigger_ability(0, p0.position, Vector3.FORWARD), "stone_slam Final Form executes")
-	var dmg_final: float = hp_before_final - enemy1.hp
+	var dmg_final: float = (hp_before_final - enemy1.hp) / (2.0 if enemy1.last_crit else 1.0)
 	_assert(dmg_final > dmg_lv1 * 1.6, "stone_slam Final Form (Lv 5) deals scaled linear damage")
 	_assert(enemy1.last_stagger >= 1.0, "stone_slam Final Form (Tectonic Rupture) staggers enemy")
 
