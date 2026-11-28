@@ -7,7 +7,9 @@ extends Node3D
 var species: Terms.SpeciesId = Terms.SpeciesId.FOX
 var is_slime_mode: bool = false
 var is_elite_warden: bool = false
+var is_elite_unit: bool = false
 var current_weapon_id: String = ""
+var current_weapon_category: int = -1
 
 var root_pivot: Node3D = null
 var body_pivot: Node3D = null
@@ -65,6 +67,7 @@ func setup_species(
 	species = p_species
 	is_slime_mode = false
 	is_elite_warden = p_is_elite
+	is_elite_unit = p_is_elite
 	_clear_children()
 
 	_apply_species_proportions(species, p_is_elite)
@@ -161,6 +164,10 @@ func setup_species(
 	_build_tail(species)
 	_build_limbs()
 	_build_dizzy_stars()
+	if p_is_elite:
+		_build_elite_crown_and_aura()
+	if p_is_elite:
+		_build_elite_crown_and_aura()
 
 	if not current_weapon_id.is_empty():
 		set_weapon(current_weapon_id)
@@ -168,10 +175,12 @@ func setup_species(
 
 func setup_slime(
 	base_color: Color = Color(0.40, 0.72, 0.34),
-	leaf_color: Color = Color(0.22, 0.54, 0.24)
+	leaf_color: Color = Color(0.22, 0.54, 0.24),
+	p_is_elite: bool = false
 ) -> void:
 	is_slime_mode = true
 	is_elite_warden = false
+	is_elite_unit = p_is_elite
 	_clear_children()
 
 	_base_fur_color = base_color
@@ -260,6 +269,8 @@ func setup_slime(
 		head_pivot.add_child(shine)
 
 	_build_dizzy_stars()
+	if p_is_elite:
+		_build_elite_crown_and_aura()
 
 
 func set_accent_ring(enabled: bool, color: Color = Color(0.95, 0.52, 0.24)) -> void:
@@ -274,6 +285,7 @@ func set_accent_ring(enabled: bool, color: Color = Color(0.95, 0.52, 0.24)) -> v
 
 func set_weapon(weapon_id: String) -> void:
 	current_weapon_id = weapon_id
+	current_weapon_category = -1
 	if hand_r_mount == null:
 		return
 	for child: Node in hand_r_mount.get_children():
@@ -289,100 +301,196 @@ func set_weapon(weapon_id: String) -> void:
 
 	var wood_mat: StandardMaterial3D = MeshFactory.make_wood_material(Color(0.46, 0.30, 0.18))
 	var iron_mat: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.70, 0.74, 0.78), 0.35, 0.55)
+	var weapon_def: CombatTypes.WeaponDef = CombatTypes.get_weapon(weapon_id)
 
-	match weapon_id:
-		"ember_blade":
+	if weapon_id == "club" or weapon_id == "enemy_club":
+		current_weapon_category = int(Terms.WeaponCategory.GREATSWORD)
+		var club_head: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_cylinder(0.08, 0.035, 0.48, 7),
+			wood_mat,
+			"Club"
+		)
+		club_head.position = Vector3(0.0, 0.24, 0.0)
+		weapon_root.add_child(club_head)
+		weapon_root.rotation_degrees = Vector3(-35.0, 0.0, 0.0)
+		return
+
+	if weapon_id == "spear" or weapon_id == "enemy_spear":
+		current_weapon_category = int(Terms.WeaponCategory.SPEAR)
+		_build_weapon_category_mesh(Terms.WeaponCategory.SPEAR, Color(0.76, 0.78, 0.84), false, wood_mat, iron_mat)
+		weapon_root.rotation_degrees = Vector3(-35.0, 0.0, 0.0)
+		return
+
+	if weapon_def != null:
+		current_weapon_category = int(weapon_def.weapon_category)
+		var is_emissive: bool = weapon_def.damage_type != Terms.DamageType.PHYSICAL
+		_build_weapon_category_mesh(weapon_def.weapon_category, weapon_def.accent_color, is_emissive, wood_mat, iron_mat, weapon_def.id)
+	else:
+		var fallback_blade: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_box(Vector3(0.06, 0.38, 0.025)),
+			iron_mat,
+			"DefaultWeapon"
+		)
+		fallback_blade.position = Vector3(0.0, 0.24, 0.0)
+		weapon_root.add_child(fallback_blade)
+
+	# Angle weapon slightly forward so it reads clearly from isometric camera
+	weapon_root.rotation_degrees = Vector3(-35.0, 0.0, 0.0)
+
+
+func get_weapon_category_name() -> String:
+	if current_weapon_category < 0:
+		return ""
+	return Terms.weapon_category_name(current_weapon_category as Terms.WeaponCategory)
+
+
+func _build_weapon_category_mesh(
+	category: Terms.WeaponCategory,
+	accent_color: Color,
+	is_emissive: bool,
+	wood_mat: StandardMaterial3D,
+	iron_mat: StandardMaterial3D,
+	weapon_id: String = ""
+) -> void:
+	var cat_node: Node3D = Node3D.new()
+	cat_node.name = "WeaponCategory_" + Terms.weapon_category_name(category)
+	weapon_root.add_child(cat_node)
+
+	var accent_mat: StandardMaterial3D = (
+		MeshFactory.make_emissive_material(accent_color, 1.35, 0.30)
+		if is_emissive
+		else MeshFactory.make_matte_material(accent_color, 0.45, 0.35)
+	)
+	var blade_mat: StandardMaterial3D = accent_mat if is_emissive else iron_mat
+
+	match category:
+		Terms.WeaponCategory.SWORD:
 			var hilt: MeshInstance3D = MeshFactory.make_mesh_instance(
 				MeshFactory.create_cylinder(0.025, 0.025, 0.18, 6),
 				wood_mat,
-				"Hilt"
+				"SwordHilt"
 			)
 			hilt.position = Vector3(0.0, 0.05, 0.0)
-			weapon_root.add_child(hilt)
+			cat_node.add_child(hilt)
 
 			var guard: MeshInstance3D = MeshFactory.make_mesh_instance(
 				MeshFactory.create_box(Vector3(0.18, 0.04, 0.05)),
-				iron_mat,
-				"Guard"
+				wood_mat if weapon_id == "oak_sword" else iron_mat,
+				"SwordGuard"
 			)
 			guard.position = Vector3(0.0, 0.14, 0.0)
-			weapon_root.add_child(guard)
+			cat_node.add_child(guard)
 
-			var ember_mat: StandardMaterial3D = MeshFactory.make_emissive_material(Color(1.0, 0.45, 0.16), 1.4, 0.35)
 			var blade: MeshInstance3D = MeshFactory.make_mesh_instance(
 				MeshFactory.create_box(Vector3(0.075, 0.44, 0.028)),
-				ember_mat,
-				"Blade"
+				blade_mat,
+				"SwordBlade"
 			)
 			blade.position = Vector3(0.0, 0.36, 0.0)
-			weapon_root.add_child(blade)
-		"oak_sword":
-			var hilt: MeshInstance3D = MeshFactory.make_mesh_instance(
-				MeshFactory.create_cylinder(0.025, 0.025, 0.18, 6),
-				wood_mat,
-				"Hilt"
-			)
-			hilt.position = Vector3(0.0, 0.05, 0.0)
-			weapon_root.add_child(hilt)
+			cat_node.add_child(blade)
 
-			var guard: MeshInstance3D = MeshFactory.make_mesh_instance(
-				MeshFactory.create_box(Vector3(0.16, 0.04, 0.05)),
+		Terms.WeaponCategory.GREATSWORD:
+			var grip: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cylinder(0.030, 0.032, 0.28, 6),
 				wood_mat,
-				"Guard"
+				"GreatswordGrip"
 			)
-			guard.position = Vector3(0.0, 0.14, 0.0)
-			weapon_root.add_child(guard)
+			grip.position = Vector3(0.0, 0.08, 0.0)
+			cat_node.add_child(grip)
 
-			var blade: MeshInstance3D = MeshFactory.make_mesh_instance(
-				MeshFactory.create_box(Vector3(0.07, 0.42, 0.026)),
+			var wide_guard: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_box(Vector3(0.28, 0.055, 0.07)),
 				iron_mat,
-				"Blade"
+				"GreatswordGuard"
 			)
-			blade.position = Vector3(0.0, 0.35, 0.0)
-			weapon_root.add_child(blade)
-		"gale_staff":
-			var shaft: MeshInstance3D = MeshFactory.make_mesh_instance(
-				MeshFactory.create_cylinder(0.026, 0.030, 0.85, 6),
-				wood_mat,
-				"Shaft"
-			)
-			shaft.position = Vector3(0.0, 0.25, 0.0)
-			weapon_root.add_child(shaft)
+			wide_guard.position = Vector3(0.0, 0.22, 0.0)
+			cat_node.add_child(wide_guard)
 
-			var wind_mat: StandardMaterial3D = MeshFactory.make_emissive_material(Color(0.46, 0.92, 0.78), 1.3, 0.25)
-			var orb: MeshInstance3D = MeshFactory.make_mesh_instance(
-				MeshFactory.create_sphere(0.085, 8, 6),
-				wind_mat,
-				"Orb"
+			var heavy_blade: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_box(Vector3(0.13, 0.68, 0.038)),
+				blade_mat,
+				"GreatswordBlade"
 			)
-			orb.position = Vector3(0.0, 0.72, 0.0)
-			weapon_root.add_child(orb)
-		"hunters_bow":
+			heavy_blade.position = Vector3(0.0, 0.56, 0.0)
+			cat_node.add_child(heavy_blade)
+
+		Terms.WeaponCategory.DAGGER:
+			var d_hilt: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cylinder(0.020, 0.020, 0.12, 6),
+				wood_mat,
+				"DaggerHilt"
+			)
+			d_hilt.position = Vector3(0.0, 0.03, 0.0)
+			cat_node.add_child(d_hilt)
+
+			var d_guard: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_box(Vector3(0.11, 0.028, 0.04)),
+				iron_mat,
+				"DaggerGuard"
+			)
+			d_guard.position = Vector3(0.0, 0.09, 0.0)
+			cat_node.add_child(d_guard)
+
+			var d_blade: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cone(0.042, 0.28, 4),
+				blade_mat,
+				"DaggerBlade"
+			)
+			d_blade.position = Vector3(0.0, 0.23, 0.0)
+			cat_node.add_child(d_blade)
+
+		Terms.WeaponCategory.SPEAR:
+			var shaft: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cylinder(0.024, 0.024, 0.92, 6),
+				wood_mat,
+				"SpearShaft"
+			)
+			shaft.position = Vector3(0.0, 0.26, 0.0)
+			cat_node.add_child(shaft)
+
+			var collar: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cylinder(0.038, 0.038, 0.06, 6),
+				accent_mat,
+				"SpearCollar"
+			)
+			collar.position = Vector3(0.0, 0.68, 0.0)
+			cat_node.add_child(collar)
+
+			var tip: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cone(0.065, 0.24, 6),
+				blade_mat,
+				"SpearTip"
+			)
+			tip.position = Vector3(0.0, 0.82, 0.0)
+			cat_node.add_child(tip)
+
+		Terms.WeaponCategory.BOW:
+			var limb_mat: StandardMaterial3D = accent_mat if weapon_id == "frost_longbow" else wood_mat
 			var bow_arc: MeshInstance3D = MeshFactory.make_mesh_instance(
 				MeshFactory.create_box(Vector3(0.04, 0.56, 0.04)),
-				wood_mat,
+				limb_mat,
 				"BowLimbs"
 			)
 			bow_arc.position = Vector3(0.0, 0.16, -0.06)
-			weapon_root.add_child(bow_arc)
+			cat_node.add_child(bow_arc)
 
 			var tip_top: MeshInstance3D = MeshFactory.make_mesh_instance(
 				MeshFactory.create_box(Vector3(0.035, 0.14, 0.035)),
-				wood_mat,
+				limb_mat,
 				"BowTipTop"
 			)
 			tip_top.position = Vector3(0.0, 0.45, -0.02)
 			tip_top.rotation_degrees = Vector3(32.0, 0.0, 0.0)
-			weapon_root.add_child(tip_top)
+			cat_node.add_child(tip_top)
 
 			var tip_bot: MeshInstance3D = MeshFactory.make_mesh_instance(
 				MeshFactory.create_box(Vector3(0.035, 0.14, 0.035)),
-				wood_mat,
+				limb_mat,
 				"BowTipBot"
 			)
 			tip_bot.position = Vector3(0.0, -0.13, -0.02)
 			tip_bot.rotation_degrees = Vector3(-32.0, 0.0, 0.0)
-			weapon_root.add_child(tip_bot)
+			cat_node.add_child(tip_bot)
 
 			var string_mat: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.90, 0.86, 0.76), 0.7, 0.0)
 			var bowstring: MeshInstance3D = MeshFactory.make_mesh_instance(
@@ -391,45 +499,107 @@ func set_weapon(weapon_id: String) -> void:
 				"Bowstring"
 			)
 			bowstring.position = Vector3(0.0, 0.16, 0.02)
-			weapon_root.add_child(bowstring)
-		"club", "enemy_club":
-			var club_head: MeshInstance3D = MeshFactory.make_mesh_instance(
-				MeshFactory.create_cylinder(0.08, 0.035, 0.48, 7),
-				wood_mat,
-				"Club"
-			)
-			club_head.position = Vector3(0.0, 0.24, 0.0)
-			weapon_root.add_child(club_head)
-		"spear", "enemy_spear":
-			var shaft: MeshInstance3D = MeshFactory.make_mesh_instance(
-				MeshFactory.create_cylinder(0.024, 0.024, 0.90, 6),
-				wood_mat,
-				"SpearShaft"
-			)
-			shaft.position = Vector3(0.0, 0.25, 0.0)
-			weapon_root.add_child(shaft)
-			var tip: MeshInstance3D = MeshFactory.make_mesh_instance(
-				MeshFactory.create_cone(0.065, 0.22, 6),
-				iron_mat,
-				"SpearTip"
-			)
-			tip.position = Vector3(0.0, 0.78, 0.0)
-			weapon_root.add_child(tip)
-		_:
-			var fallback_blade: MeshInstance3D = MeshFactory.make_mesh_instance(
-				MeshFactory.create_box(Vector3(0.06, 0.38, 0.025)),
-				iron_mat,
-				"DefaultWeapon"
-			)
-			fallback_blade.position = Vector3(0.0, 0.24, 0.0)
-			weapon_root.add_child(fallback_blade)
+			cat_node.add_child(bowstring)
 
-	# Angle weapon slightly forward so it reads clearly from isometric camera
-	weapon_root.rotation_degrees = Vector3(-35.0, 0.0, 0.0)
+		Terms.WeaponCategory.CROSSBOW:
+			var stock: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_box(Vector3(0.06, 0.07, 0.42)),
+				wood_mat,
+				"CrossbowStock"
+			)
+			stock.position = Vector3(0.0, 0.08, -0.10)
+			stock.rotation_degrees = Vector3(35.0, 0.0, 0.0)
+			cat_node.add_child(stock)
+
+			var prod: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_box(Vector3(0.42, 0.035, 0.045)),
+				iron_mat,
+				"CrossbowProd"
+			)
+			prod.position = Vector3(0.0, 0.19, -0.24)
+			cat_node.add_child(prod)
+
+			var bolt: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cone(0.026, 0.24, 4),
+				iron_mat,
+				"CrossbowBolt"
+			)
+			bolt.position = Vector3(0.0, 0.20, -0.26)
+			bolt.rotation_degrees = Vector3(-55.0, 0.0, 0.0)
+			cat_node.add_child(bolt)
+
+		Terms.WeaponCategory.STAFF:
+			var s_shaft: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cylinder(0.026, 0.030, 0.86, 6),
+				wood_mat,
+				"StaffShaft"
+			)
+			s_shaft.position = Vector3(0.0, 0.25, 0.0)
+			cat_node.add_child(s_shaft)
+
+			var orb: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_sphere(0.088, 8, 6),
+				accent_mat,
+				"StaffOrb"
+			)
+			orb.position = Vector3(0.0, 0.72, 0.0)
+			cat_node.add_child(orb)
+
+		Terms.WeaponCategory.WAND:
+			var w_handle: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cylinder(0.018, 0.024, 0.36, 6),
+				wood_mat,
+				"WandShaft"
+			)
+			w_handle.position = Vector3(0.0, 0.14, 0.0)
+			cat_node.add_child(w_handle)
+
+			var w_crystal: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cone(0.045, 0.14, 5),
+				accent_mat,
+				"WandCrystal"
+			)
+			w_crystal.position = Vector3(0.0, 0.38, 0.0)
+			cat_node.add_child(w_crystal)
+
+		Terms.WeaponCategory.GRIMOIRE:
+			var cover_mat: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.24, 0.20, 0.34), 0.72, 0.15)
+			var page_mat: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.94, 0.90, 0.80), 0.88, 0.0)
+			var cover: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_box(Vector3(0.24, 0.28, 0.06)),
+				cover_mat,
+				"GrimoireCover"
+			)
+			cover.position = Vector3(0.0, 0.12, -0.06)
+			cat_node.add_child(cover)
+
+			var pages: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_box(Vector3(0.20, 0.24, 0.075)),
+				page_mat,
+				"GrimoirePages"
+			)
+			pages.position = Vector3(0.01, 0.12, -0.06)
+			cat_node.add_child(pages)
+
+			var sigil: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_box(Vector3(0.10, 0.10, 0.085)),
+				accent_mat,
+				"GrimoireSigil"
+			)
+			sigil.position = Vector3(0.0, 0.12, -0.06)
+			sigil.rotation_degrees = Vector3(0.0, 0.0, 45.0)
+			cat_node.add_child(sigil)
 
 
 func play_attack(combo_step: int = 1) -> void:
 	_attack_combo_step = clampi(combo_step, 1, 3)
+	_attack_duration = 0.28
+	_attack_timer = _attack_duration
+
+
+func play_heavy_attack() -> void:
+	_attack_combo_step = 4
+	_attack_duration = 0.42
 	_attack_timer = _attack_duration
 
 
@@ -469,13 +639,14 @@ func update_animation(delta: float, state: Dictionary) -> void:
 	var is_sprinting: bool = bool(state.get("is_sprinting", false))
 	var is_blocking: bool = bool(state.get("is_blocking", false))
 	var is_downed: bool = bool(state.get("is_downed", false))
+	var is_confused: bool = bool(state.get("is_confused", false))
 
 	# Hurt flash (respecting SettingsManager.flashing_effects)
 	_update_hurt_tint()
 
 	if dizzy_pivot != null:
-		dizzy_pivot.visible = is_downed
-		if is_downed:
+		dizzy_pivot.visible = is_downed or is_confused
+		if is_downed or is_confused:
 			dizzy_pivot.rotation.y += delta * 3.8
 
 	if is_downed:
@@ -571,9 +742,12 @@ func update_animation(delta: float, state: Dictionary) -> void:
 			2:
 				arm_r_pivot.rotation_degrees = Vector3(-75.0 * swing_curve, lerpf(70.0, -70.0, prog), -20.0)
 				body_pivot.rotation_degrees.y = lerpf(20.0, -20.0, prog)
-			_:
+			3:
 				arm_r_pivot.rotation_degrees = Vector3(lerpf(-135.0, 25.0, prog), 0.0, 0.0)
 				body_pivot.rotation_degrees.x = -18.0 * swing_curve
+			_:
+				arm_r_pivot.rotation_degrees = Vector3(lerpf(-155.0, 38.0, prog), lerpf(-35.0, 35.0, prog), 15.0)
+				body_pivot.rotation_degrees.x = -26.0 * swing_curve
 	elif arm_r_pivot != null:
 		if _telegraph_active:
 			arm_r_pivot.rotation_degrees = Vector3(-125.0, 0.0, 20.0)
@@ -1051,6 +1225,56 @@ func _build_dizzy_stars() -> void:
 		)
 		star.position = Vector3(cos(angle) * 0.24, 0.0, sin(angle) * 0.24)
 		dizzy_pivot.add_child(star)
+
+
+func _build_elite_crown_and_aura() -> void:
+	var gold_mat: StandardMaterial3D = MeshFactory.make_emissive_material(Color(1.0, 0.84, 0.24), 1.45, 0.32)
+	if head_pivot != null:
+		var crown: Node3D = Node3D.new()
+		crown.name = "EliteCrown"
+		crown.position = Vector3(0.0, 0.31, 0.0)
+		head_pivot.add_child(crown)
+
+		var band: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_cylinder(0.14, 0.15, 0.05, 8),
+			gold_mat,
+			"CrownBand"
+		)
+		crown.add_child(band)
+
+		for i: int in range(5):
+			var angle: float = float(i) * (TAU / 5.0)
+			var spike: MeshInstance3D = MeshFactory.make_mesh_instance(
+				MeshFactory.create_cone(0.032, 0.11, 4),
+				gold_mat,
+				"CrownSpike_" + str(i)
+			)
+			spike.position = Vector3(cos(angle) * 0.12, 0.07, sin(angle) * 0.12)
+			crown.add_child(spike)
+
+	if root_pivot != null:
+		var torus: TorusMesh = TorusMesh.new()
+		torus.inner_radius = 0.56
+		torus.outer_radius = 0.66
+		torus.rings = 16
+		torus.ring_segments = 6
+
+		var aura_mat: StandardMaterial3D = StandardMaterial3D.new()
+		aura_mat.albedo_color = Color(1.0, 0.84, 0.24, 0.72)
+		aura_mat.emission_enabled = true
+		aura_mat.emission = Color(1.0, 0.82, 0.20)
+		aura_mat.emission_energy_multiplier = 1.25
+		aura_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+		var aura: MeshInstance3D = MeshFactory.make_mesh_instance(
+			torus,
+			aura_mat,
+			"EliteAuraRing",
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		aura.position = Vector3(0.0, 0.04, 0.0)
+		aura.scale = Vector3(1.0, 0.22, 1.0)
+		root_pivot.add_child(aura)
 
 
 func _clear_children() -> void:

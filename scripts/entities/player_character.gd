@@ -12,6 +12,12 @@ signal basic_attack_triggered(
 	origin: Vector3,
 	facing: Vector3
 )
+signal heavy_attack_triggered(
+	player_node: Node3D,
+	weapon_def: CombatTypes.WeaponDef,
+	origin: Vector3,
+	facing: Vector3
+)
 signal ability_triggered(
 	player_node: Node3D,
 	slot_idx: int,
@@ -34,6 +40,9 @@ const DODGE_STAMINA_COST: float = 18.0
 const DODGE_COOLDOWN: float = 0.14
 const PARRY_WINDOW_DURATION: float = 0.20
 const COMBO_RESET_TIME: float = 0.78
+const HEAVY_HOLD_THRESHOLD: float = 0.38
+const HEAVY_STAGGER_DURATION: float = 0.75
+const HEAVY_KNOCKBACK_SPEED: float = 9.5
 const INTERACT_RANGE: float = 2.4
 const REVIVE_DURATION: float = 1.8
 const POTION_HEAL_FRACTION: float = 0.45
@@ -67,6 +76,7 @@ var _stagger_timer: float = 0.0
 var _attack_cooldown_timer: float = 0.0
 var _combo_reset_timer: float = 0.0
 var _combo_step: int = 0
+var _attack_hold_timer: float = 0.0
 var _stamina_regen_delay_timer: float = 0.0
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _drop_counter: int = 0
@@ -124,9 +134,11 @@ func _ensure_collider() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not auto_read_input:
-		return
 	if WorldState.is_paused:
+		return
+	if not auto_read_input:
+		if profile != null and not is_downed():
+			_regenerate_health(delta)
 		return
 	var frame: PlayerInputFrame = InputRouter.get_input_frame(player_id)
 	apply_input_frame(frame, delta)
@@ -253,8 +265,20 @@ func apply_input_frame(frame: PlayerInputFrame, delta: float) -> void:
 			ability_triggered.emit(self, 0, cast_origin, _facing_dir)
 		elif frame.ability_2_just_pressed:
 			ability_triggered.emit(self, 1, cast_origin, _facing_dir)
-		elif frame.attack_just_pressed and _attack_cooldown_timer <= 0.0:
-			_perform_basic_attack(cast_origin)
+		elif frame.attack_just_pressed or frame.attack_pressed:
+			if frame.attack_just_pressed:
+				_attack_hold_timer = 0.0
+				if _attack_cooldown_timer <= 0.0:
+					_perform_basic_attack(cast_origin)
+			elif _attack_hold_timer >= 0.0:
+				_attack_hold_timer += delta
+				if _attack_hold_timer >= HEAVY_HOLD_THRESHOLD and _attack_cooldown_timer <= 0.0:
+					if heavy_attack(cast_origin, _facing_dir):
+						_attack_hold_timer = -999.0
+		else:
+			_attack_hold_timer = 0.0
+	else:
+		_attack_hold_timer = 0.0
 
 	_sync_visual_facing()
 	_update_visual(delta)
@@ -287,12 +311,31 @@ func _tick_timers(delta: float) -> void:
 
 
 func _regenerate_resources(delta: float) -> void:
+	_regenerate_health(delta)
 	var max_stam: float = profile.get_effective_max_stamina()
 	if _stamina_regen_delay_timer <= 0.0 and profile.stamina < max_stam:
 		profile.stamina = minf(max_stam, profile.stamina + STAMINA_REGEN_RATE * delta)
 	var max_mp: float = profile.get_effective_max_mana()
 	if profile.mana < max_mp:
 		profile.mana = minf(max_mp, profile.mana + MANA_REGEN_RATE * delta)
+
+
+func _regenerate_health(delta: float) -> void:
+	if profile == null or is_downed() or profile.hp <= 0.0 or delta <= 0.0:
+		return
+	var max_hp: float = profile.get_effective_max_hp()
+	if profile.hp >= max_hp:
+		return
+	var regen_rate: float = get_effective_health_regen()
+	if regen_rate > 0.0:
+		profile.hp = minf(max_hp, profile.hp + regen_rate * delta)
+
+
+func get_effective_health_regen() -> float:
+	if profile == null:
+		return 0.0
+	var standing_still: bool = Vector2(velocity.x, velocity.z).length_squared() < 0.04
+	return CombatResolver.compute_effective_regen(profile, standing_still)
 
 
 func _apply_gravity_and_slide(delta: float) -> void:
@@ -305,15 +348,165 @@ func _apply_gravity_and_slide(delta: float) -> void:
 
 func _perform_basic_attack(origin: Vector3) -> void:
 	var weapon_def: CombatTypes.WeaponDef = CombatTypes.get_weapon(profile.weapon_id)
-	var weapon_speed: float = weapon_def.attack_speed if weapon_def != null else 1.0
-	var speed_bonus: float = 1.0 + profile.get_attribute("attack_speed") * 0.04
-	_attack_cooldown_timer = 0.34 / maxf(0.5, weapon_speed * speed_bonus)
+	_attack_cooldown_timer = CombatResolver.compute_weapon_attack_cooldown(
+		weapon_def,
+		profile.get_attribute("attack_speed"),
+		false
+	)
 	_combo_step = (_combo_step % 3) + 1
 	_combo_reset_timer = COMBO_RESET_TIME
 	if visual != null:
 		visual.play_attack(_combo_step)
 	EventBus.sfx_requested.emit("sword_swing", global_position)
 	basic_attack_triggered.emit(self, weapon_def, _combo_step, origin, _facing_dir)
+
+
+func heavy_attack(origin: Vector3 = Vector3.INF, facing: Vector3 = Vector3.ZERO) -> bool:
+	if profile == null or is_downed():
+		return false
+	if _dodge_timer > 0.0 or _stagger_timer > 0.0 or _attack_cooldown_timer > 0.0:
+		return false
+
+	var weapon_def: CombatTypes.WeaponDef = CombatTypes.get_weapon(profile.weapon_id)
+	if weapon_def == null:
+		weapon_def = CombatTypes.get_weapon("oak_sword")
+	var stam_cost: float = weapon_def.heavy_stamina_cost if weapon_def != null else 20.0
+	if profile.stamina < stam_cost:
+		return false
+
+	profile.stamina = maxf(0.0, profile.stamina - stam_cost)
+	_stamina_regen_delay_timer = STAMINA_REGEN_DELAY
+	_attack_cooldown_timer = CombatResolver.compute_weapon_attack_cooldown(
+		weapon_def,
+		profile.get_attribute("attack_speed"),
+		true
+	)
+	_combo_step = 0
+	_combo_reset_timer = 0.0
+
+	var resolved_origin: Vector3 = origin if origin != Vector3.INF else (global_position + Vector3(0.0, 0.7, 0.0))
+	var flat_facing: Vector3 = Vector3(facing.x, 0.0, facing.z) if facing != Vector3.ZERO else Vector3(_facing_dir.x, 0.0, _facing_dir.z)
+	if flat_facing.length_squared() < 0.001:
+		flat_facing = Vector3.FORWARD
+	else:
+		flat_facing = flat_facing.normalized()
+	_facing_dir = flat_facing
+
+	if visual != null:
+		visual.play_heavy_attack()
+	EventBus.sfx_requested.emit("sword_swing", global_position)
+	heavy_attack_triggered.emit(self, weapon_def, resolved_origin, flat_facing)
+
+	_resolve_heavy_attack_hit(weapon_def, resolved_origin, flat_facing)
+	return true
+
+
+func _resolve_heavy_attack_hit(
+	weapon_def: CombatTypes.WeaponDef,
+	origin: Vector3,
+	flat_facing: Vector3
+) -> void:
+	var stats: Dictionary = get_combat_stats()
+	var packet: CombatTypes.DamagePacket = CombatResolver.build_weapon_damage_packet(
+		weapon_def,
+		player_id,
+		stats,
+		true,
+		3,
+		profile.is_in_pvp_arena
+	)
+	packet.knockback = flat_facing * HEAVY_KNOCKBACK_SPEED
+	packet.hit_position = origin + flat_facing * 1.1
+
+	var vfx_parent: Node = _get_vfx_parent()
+	if weapon_def.combat_category == Terms.CombatCategory.MELEE:
+		var reach: float = maxf(2.0, weapon_def.attack_range)
+		var melee_hitbox: Hitbox = get_node_or_null("MeleeHitbox") as Hitbox
+		if melee_hitbox != null:
+			melee_hitbox.configure_sphere(reach * 0.72, flat_facing * (reach * 0.60) + Vector3(0.0, 0.75, 0.0))
+			melee_hitbox.activate(packet, 0.20, stats, self, HEAVY_KNOCKBACK_SPEED)
+		else:
+			_apply_direct_heavy_arc(origin, flat_facing, reach + 0.4, packet, stats)
+		if vfx_parent != null:
+			CombatVFX.spawn_heavy_strike(vfx_parent, global_position, flat_facing, weapon_def.accent_color, reach)
+	else:
+		var style: String = "arrow" if weapon_def.combat_category == Terms.CombatCategory.RANGED else "wind_bolt"
+		var speed: float = 19.0 if style == "arrow" else 16.0
+		if vfx_parent != null:
+			var proj: CombatProjectile = CombatProjectile.new()
+			vfx_parent.add_child(proj)
+			proj.setup(
+				style,
+				origin + flat_facing * 0.75 + Vector3(0.0, 0.15, 0.0),
+				flat_facing,
+				speed,
+				packet,
+				stats,
+				self,
+				weapon_def.attack_range + 3.0,
+				1
+			)
+
+
+func _apply_direct_heavy_arc(
+	origin: Vector3,
+	flat_facing: Vector3,
+	reach: float,
+	packet: CombatTypes.DamagePacket,
+	stats: Dictionary
+) -> void:
+	if not is_inside_tree():
+		return
+	var seen_ids: Array[int] = []
+	for node: Node in get_tree().get_nodes_in_group("combat_hurtbox"):
+		if not (node is Hurtbox) or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		var hb: Hurtbox = node as Hurtbox
+		var target_actor: Node3D = hb.get_owner_actor()
+		if target_actor == null or target_actor == self or not is_instance_valid(target_actor):
+			continue
+		var tid: int = CombatResolver.get_actor_id(target_actor)
+		if tid in seen_ids:
+			continue
+		var t_pos: Vector3 = target_actor.global_position if target_actor.is_inside_tree() else target_actor.position
+		var offset: Vector3 = t_pos - global_position
+		offset.y = 0.0
+		var dist: float = offset.length()
+		if dist > reach:
+			continue
+		if dist > 1.1 and offset.normalized().dot(flat_facing) < -0.1:
+			continue
+		seen_ids.append(tid)
+		var per_pkt: CombatTypes.DamagePacket = CombatResolver.build_weapon_damage_packet(
+			CombatTypes.get_weapon(profile.weapon_id),
+			player_id,
+			stats,
+			true,
+			3,
+			profile.is_in_pvp_arena
+		)
+		per_pkt.knockback = (offset.normalized() if dist > 0.05 else flat_facing) * HEAVY_KNOCKBACK_SPEED
+		per_pkt.hit_position = t_pos + Vector3(0.0, 0.8, 0.0)
+		per_pkt.status_effects = packet.status_effects.duplicate()
+		hb.receive_hit(per_pkt, stats, self)
+
+
+func set_weapon(weapon_id: String) -> void:
+	if profile != null:
+		profile.weapon_id = weapon_id
+		if not weapon_id.is_empty() and not (weapon_id in profile.carried_weapons):
+			profile.carried_weapons.append(weapon_id)
+	if visual != null:
+		visual.set_weapon(weapon_id)
+	weapon_changed.emit(self, weapon_id)
+
+
+func _get_vfx_parent() -> Node:
+	if is_inside_tree():
+		if get_tree().current_scene != null:
+			return get_tree().current_scene
+		return get_tree().root
+	return get_parent()
 
 
 func _use_healing_potion() -> void:
@@ -435,6 +628,7 @@ func _update_visual(delta: float) -> void:
 		"is_sprinting": _is_sprinting,
 		"is_blocking": _is_blocking,
 		"is_downed": is_downed(),
+		"is_confused": _is_confused,
 	})
 
 
@@ -482,7 +676,7 @@ func get_facing_dir() -> Vector3:
 	return _facing_dir
 
 
-func apply_damage_result(result: CombatTypes.DamageResult, _packet: CombatTypes.DamagePacket = null) -> void:
+func apply_damage_result(result: CombatTypes.DamageResult, packet: CombatTypes.DamagePacket = null) -> void:
 	if profile == null or result == null:
 		return
 	if result.was_friendly_blocked or result.was_evaded or result.was_parried or is_downed():
@@ -499,6 +693,8 @@ func apply_damage_result(result: CombatTypes.DamageResult, _packet: CombatTypes.
 			EventBus.player_downed.emit(player_id)
 			if CoopSession.all_players_downed():
 				EventBus.party_wiped.emit(WorldState.get_respawn_position())
+		elif packet != null:
+			ElementalInteractions.on_damage_received(self, packet, result)
 
 
 func apply_heal(amount: float, _source_player_id: int = -1) -> void:
@@ -522,3 +718,7 @@ func set_speed_multiplier(mult: float) -> void:
 
 func set_confused(confused: bool) -> void:
 	_is_confused = confused
+
+
+func is_confused() -> bool:
+	return _is_confused

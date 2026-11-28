@@ -82,6 +82,32 @@ func has_status(effect_type: Terms.StatusEffectType) -> bool:
 	return false
 
 
+func get_remaining(effect_type: Terms.StatusEffectType) -> float:
+	for entry: ActiveStatusEntry in _entries:
+		if entry.instance.effect_type == effect_type and entry.instance.remaining > 0.0:
+			return entry.instance.remaining
+	return 0.0
+
+
+func remove_status(effect_type: Terms.StatusEffectType) -> void:
+	var removed: bool = false
+	for i: int in range(_entries.size() - 1, -1, -1):
+		if _entries[i].instance.effect_type == effect_type:
+			_entries.remove_at(i)
+			removed = true
+	if removed:
+		_sync_actor_modifiers()
+		status_expired.emit(effect_type)
+
+
+func is_slowed() -> bool:
+	return has_status(Terms.StatusEffectType.SLOW)
+
+
+func is_confused() -> bool:
+	return has_status(Terms.StatusEffectType.CONFUSION)
+
+
 func get_active_statuses() -> Array[CombatTypes.StatusInstance]:
 	var list: Array[CombatTypes.StatusInstance] = []
 	for entry: ActiveStatusEntry in _entries:
@@ -154,6 +180,7 @@ func _emit_periodic_tick(actor: Node3D, inst: CombatTypes.StatusInstance) -> voi
 		pkt.damage_type = Terms.DamageType.PHYSICAL
 		pkt.base_amount = inst.magnitude
 		pkt.allow_friendly_fire = true
+		pkt.source_ability_id = "status_poison"
 		pkt.hit_position = world_pos + Vector3(0.0, 0.9, 0.0)
 
 		var res: CombatTypes.DamageResult = CombatTypes.DamageResult.new()
@@ -178,10 +205,23 @@ func _sync_actor_modifiers() -> void:
 	var actor: Node3D = _resolve_owner()
 	if actor == null:
 		return
-	var slowed: bool = has_status(Terms.StatusEffectType.SLOW)
-	var confused: bool = has_status(Terms.StatusEffectType.CONFUSION)
+	var slowed: bool = false
+	var slow_mag: float = 0.0
+	var confused: bool = false
+	for entry: ActiveStatusEntry in _entries:
+		if entry.instance.remaining <= 0.0:
+			continue
+		if entry.instance.effect_type == Terms.StatusEffectType.SLOW:
+			slowed = true
+			slow_mag = maxf(slow_mag, entry.instance.magnitude)
+		elif entry.instance.effect_type == Terms.StatusEffectType.CONFUSION:
+			confused = true
+
+	var target_speed_mult: float = 1.0
+	if slowed:
+		target_speed_mult = clampf(1.0 - slow_mag, 0.25, 0.90) if slow_mag > 0.0 else SLOW_SPEED_MULTIPLIER
 
 	if actor.has_method("set_speed_multiplier"):
-		actor.call("set_speed_multiplier", SLOW_SPEED_MULTIPLIER if slowed else 1.0)
+		actor.call("set_speed_multiplier", target_speed_mult)
 	if actor.has_method("set_confused"):
 		actor.call("set_confused", confused)

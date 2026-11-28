@@ -750,7 +750,7 @@ static func _ensure_abilities() -> void:
 		Terms.DamageType.ICE,
 		4,
 		"Increases Ice damage and slows attackers who strike you in melee.",
-		"Glacial Armor:Periodically pulses a chilling ring around you.",
+		"Glacial Armor: Periodically pulses a chilling ring around you.",
 		Terms.damage_type_color(Terms.DamageType.ICE)
 	)
 	_register_passive(

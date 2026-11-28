@@ -228,3 +228,106 @@ static func get_defender_flags(actor: Node) -> Dictionary:
 		"is_invulnerable": bool(actor.call("is_invulnerable")) if actor.has_method("is_invulnerable") else false,
 		"is_downed": bool(actor.call("is_downed")) if actor.has_method("is_downed") else false,
 	}
+
+
+static func is_elemental_damage_type(damage_type: Terms.DamageType) -> bool:
+	return damage_type in [
+		Terms.DamageType.FIRE,
+		Terms.DamageType.WATER,
+		Terms.DamageType.ICE,
+		Terms.DamageType.EARTH,
+		Terms.DamageType.WIND,
+		Terms.DamageType.LIGHTNING,
+	]
+
+
+static func compute_heavy_attack_damage(weapon_def: CombatTypes.WeaponDef) -> float:
+	if weapon_def == null:
+		return 16.5
+	return weapon_def.base_damage * maxf(1.1, weapon_def.heavy_damage_mult)
+
+
+static func compute_weapon_attack_cooldown(
+	weapon_def: CombatTypes.WeaponDef,
+	attack_speed_attr: float = 0.0,
+	is_heavy: bool = false
+) -> float:
+	var weapon_speed: float = weapon_def.attack_speed if weapon_def != null else 1.0
+	var speed_bonus: float = 1.0 + maxf(0.0, attack_speed_attr) * 0.04
+	var base_cd: float = 0.56 if is_heavy else 0.34
+	return base_cd / maxf(0.5, weapon_speed * speed_bonus)
+
+
+static func build_weapon_damage_packet(
+	weapon_def: CombatTypes.WeaponDef,
+	attacker_id: int,
+	attacker_stats: Dictionary,
+	is_heavy: bool = false,
+	combo_step: int = 1,
+	allow_friendly_fire: bool = false
+) -> CombatTypes.DamagePacket:
+	var w_def: CombatTypes.WeaponDef = weapon_def if weapon_def != null else CombatTypes.get_weapon("oak_sword")
+	var pkt: CombatTypes.DamagePacket = CombatTypes.DamagePacket.new()
+	pkt.attacker_id = attacker_id
+	pkt.attacker_team = Terms.Team.PLAYERS
+	pkt.combat_category = w_def.combat_category
+	pkt.damage_type = w_def.damage_type
+	if is_heavy:
+		pkt.base_amount = compute_heavy_attack_damage(w_def)
+		pkt.source_ability_id = "heavy_attack"
+	else:
+		pkt.base_amount = w_def.base_damage * (1.28 if combo_step == 3 else 1.0)
+	pkt.crit_chance = compute_crit_chance(pkt, attacker_stats)
+	pkt.crit_multiplier = compute_crit_multiplier(pkt, attacker_stats)
+	pkt.allow_friendly_fire = allow_friendly_fire
+
+	# Optional weapon passive flourishes (e.g., Frostbite Greatsword heavy chill)
+	if is_heavy and w_def.id == "frostbite_greatsword":
+		pkt.status_effects.append(
+			CombatTypes.StatusInstance.new(Terms.StatusEffectType.SLOW, 3.0, 0.35, attacker_id)
+		)
+	elif w_def.id == "venom_dagger" and (is_heavy or combo_step == 3):
+		pkt.status_effects.append(
+			CombatTypes.StatusInstance.new(Terms.StatusEffectType.POISON, 3.5, 2.5, attacker_id)
+		)
+	return pkt
+
+
+static func compute_effective_regen(profile: Variant, is_standing_still: bool = false) -> float:
+	if profile == null:
+		return 0.0
+	var total_regen: float = maxf(0.0, float(profile.get("health_regen_per_sec")))
+
+	# Gear bonuses on equipped_gear items
+	var equipped_gear_raw: Variant = profile.get("equipped_gear")
+	if equipped_gear_raw is Dictionary:
+		var gear_dict: Dictionary = equipped_gear_raw as Dictionary
+		for slot_key: Variant in gear_dict.keys():
+			var item_val: Variant = gear_dict[slot_key]
+			if item_val is Dictionary:
+				var item: Dictionary = item_val as Dictionary
+				total_regen += maxf(0.0, float(item.get("health_regen", 0.0)))
+				var stats_val: Variant = item.get("stats", null)
+				if stats_val is Dictionary:
+					var st: Dictionary = stats_val as Dictionary
+					total_regen += maxf(0.0, float(st.get("health_regen", 0.0)))
+					total_regen += maxf(0.0, float(st.get("health_regen_per_sec", 0.0)))
+				var passive_str: String = str(item.get("equipment_passive_effect", item.get("passive_effect", ""))).to_lower()
+				if "regen" in passive_str or "mending" in passive_str:
+					total_regen += 0.75
+
+	# Passive ability bonus: Living Bark
+	var passives_raw: Variant = profile.get("passive_ability_ids")
+	if passives_raw is Array:
+		var passives: Array = passives_raw as Array
+		if "living_bark" in passives:
+			var bark_lvl: int = 1
+			var ab_levels_raw: Variant = profile.get("ability_levels")
+			if ab_levels_raw is Dictionary:
+				bark_lvl = maxi(1, int((ab_levels_raw as Dictionary).get("living_bark", 1)))
+			total_regen += 0.8 * float(bark_lvl)
+			var bark_def: CombatTypes.AbilityDef = CombatTypes.get_ability("living_bark")
+			if is_standing_still and bark_def != null and bark_lvl >= bark_def.max_level:
+				total_regen *= 2.0
+
+	return total_regen
