@@ -1,8 +1,12 @@
 class_name MainZoneBuilder
 extends RefCounted
-## Builds the cozy Main Zone capital district (Sunlit Plaza, shimmering Canal &
-## Arched Stone Bridge, raised Canal Terrace + Training Grounds, Adventurers' Gate,
-## and scenic backdrop) with LAYER_WORLD static collision and wave-3 spawn markers.
+## Builds the rich, multi-district Main Zone medieval fantasy capital:
+## 1. Sunlit Plaza & Market Quarter (Y = 0.0)
+## 2. Canal & Artisan Terrace (twin arched bridges, Blacksmith, Stitching Shop, Tradesfolk Guild, Y = 1.4)
+## 3. Guildhall & Residential Quarter (Adventurers' & Merchants' Guilds, Inn + Starting Home, 3 Home plots, Y = 2.4)
+## 4. Training Grounds & PvP Arena Ward (west wing, Y = 0.0)
+## 5. Adventurers' Gate (south exit to Sunlit Meadow, Fast Travel Wagon, Y = 0.0)
+## Plus multi-tiered distant capital backdrop and full LAYER_WORLD collision.
 
 
 static func build(parent: Node3D = null) -> Dictionary:
@@ -15,25 +19,67 @@ static func build(parent: Node3D = null) -> Dictionary:
 	var emissive_materials: Array[StandardMaterial3D] = []
 	var npc_spawns: Array[Dictionary] = []
 	var enemy_spawns: Array[Dictionary] = []
+	var practice_enemy_spawns: Array[Dictionary] = []
 	var interactable_spawns: Array[Dictionary] = []
 	var player_spawns: Array[Vector3] = [
 		Vector3(-2.0, 0.2, -2.0),
 		Vector3(2.0, 0.2, -2.0),
+		Vector3(-2.0, 0.2, 1.5),
+		Vector3(2.0, 0.2, 1.5),
 	]
+
+	var pvp_arena_bounds: AABB = AABB(Vector3(-46.0, -2.0, -16.0), Vector3(13.0, 10.0, 24.0))
+	var training_grounds_bounds: AABB = AABB(Vector3(-32.0, -1.0, -18.0), Vector3(15.0, 8.0, 16.0))
+
 	var subzone_regions: Array[Dictionary] = [
 		{
 			"zone_id": Terms.ZoneId.MAIN_ZONE,
 			"subzone_id": Terms.SubzoneId.SUNLIT_PLAZA,
 			"name": Terms.subzone_name(Terms.SubzoneId.SUNLIT_PLAZA),
-			"min_pos": Vector3(-16.0, -1.0, -18.0),
-			"max_pos": Vector3(10.0, 6.0, 10.0),
+			"min_pos": Vector3(-16.0, -1.0, -20.0),
+			"max_pos": Vector3(10.5, 6.0, 10.0),
+		},
+		{
+			"zone_id": Terms.ZoneId.MAIN_ZONE,
+			"subzone_id": Terms.SubzoneId.MARKET_QUARTER,
+			"name": Terms.subzone_name(Terms.SubzoneId.MARKET_QUARTER),
+			"min_pos": Vector3(-16.0, -1.0, -20.0),
+			"max_pos": Vector3(10.5, 6.0, -7.0),
 		},
 		{
 			"zone_id": Terms.ZoneId.MAIN_ZONE,
 			"subzone_id": Terms.SubzoneId.CANAL_TERRACE,
 			"name": Terms.subzone_name(Terms.SubzoneId.CANAL_TERRACE),
-			"min_pos": Vector3(10.0, -1.0, -18.0),
-			"max_pos": Vector3(26.0, 6.0, 12.0),
+			"min_pos": Vector3(10.5, -1.0, -22.0),
+			"max_pos": Vector3(23.5, 6.0, 12.0),
+		},
+		{
+			"zone_id": Terms.ZoneId.MAIN_ZONE,
+			"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
+			"name": Terms.subzone_name(Terms.SubzoneId.ARTISAN_TERRACE),
+			"min_pos": Vector3(23.5, 0.0, -22.0),
+			"max_pos": Vector3(34.5, 6.0, 12.0),
+		},
+		{
+			"zone_id": Terms.ZoneId.MAIN_ZONE,
+			"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+			"name": Terms.subzone_name(Terms.SubzoneId.GUILDHALL_QUARTER),
+			"min_pos": Vector3(-18.0, 1.0, -46.0),
+			"max_pos": Vector3(24.0, 10.0, -22.0),
+		},
+		{
+			"zone_id": Terms.ZoneId.MAIN_ZONE,
+			"subzone_id": Terms.SubzoneId.TRAINING_GROUNDS,
+			"name": Terms.subzone_name(Terms.SubzoneId.TRAINING_GROUNDS),
+			"min_pos": training_grounds_bounds.position,
+			"max_pos": training_grounds_bounds.position + training_grounds_bounds.size,
+		},
+		{
+			"zone_id": Terms.ZoneId.MAIN_ZONE,
+			"subzone_id": Terms.SubzoneId.PVP_ARENA,
+			"name": Terms.subzone_name(Terms.SubzoneId.PVP_ARENA),
+			"min_pos": pvp_arena_bounds.position,
+			"max_pos": pvp_arena_bounds.position + pvp_arena_bounds.size,
 		},
 		{
 			"zone_id": Terms.ZoneId.MAIN_ZONE,
@@ -60,6 +106,7 @@ static func build(parent: Node3D = null) -> Dictionary:
 	var mat_foliage_bright: StandardMaterial3D = MeshFactory.make_foliage_material(Color(0.44, 0.72, 0.30))
 	var mat_vine: StandardMaterial3D = MeshFactory.make_foliage_material(Color(0.26, 0.54, 0.24))
 	var mat_banner_crimson: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.74, 0.18, 0.20), 0.82)
+	var mat_banner_azure: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.22, 0.44, 0.76), 0.82)
 	var mat_gold: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.92, 0.74, 0.28), 0.38, 0.35)
 	var mat_iron: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.20, 0.21, 0.24), 0.55, 0.40)
 	var mat_water: StandardMaterial3D = MeshFactory.make_water_material(Color(0.18, 0.58, 0.70, 0.84))
@@ -67,193 +114,450 @@ static func build(parent: Node3D = null) -> Dictionary:
 
 	var mat_window_glow: StandardMaterial3D = MeshFactory.make_emissive_material(Color(1.0, 0.78, 0.38), 1.6)
 	var mat_lantern_glow: StandardMaterial3D = MeshFactory.make_emissive_material(Color(1.0, 0.82, 0.44), 2.1)
+	var mat_ember_glow: StandardMaterial3D = MeshFactory.make_emissive_material(Color(1.0, 0.48, 0.16), 2.2)
 	emissive_materials.append(mat_window_glow)
 	emissive_materials.append(mat_lantern_glow)
+	emissive_materials.append(mat_ember_glow)
 
-	# 1. Ground slabs & navigable floors
+	var mats: Dictionary = {
+		"plaza": mat_plaza,
+		"plaza_trim": mat_plaza_trim,
+		"cobble_road": mat_cobble_road,
+		"stone_wall": mat_stone_wall,
+		"stone_dark": mat_stone_dark,
+		"plaster_cream": mat_plaster_cream,
+		"plaster_peach": mat_plaster_peach,
+		"terracotta_roof": mat_terracotta_roof,
+		"slate_roof": mat_slate_roof,
+		"wood": mat_wood,
+		"wood_light": mat_wood_light,
+		"foliage": mat_foliage,
+		"foliage_bright": mat_foliage_bright,
+		"vine": mat_vine,
+		"banner_crimson": mat_banner_crimson,
+		"banner_azure": mat_banner_azure,
+		"gold": mat_gold,
+		"iron": mat_iron,
+		"water": mat_water,
+		"canal_bed": mat_canal_bed,
+		"window_glow": mat_window_glow,
+		"lantern_glow": mat_lantern_glow,
+		"ember_glow": mat_ember_glow,
+	}
+
+	# 1. Ground slabs & Sunlit Plaza / Market Quarter
 	var ground_group: Node3D = Node3D.new()
 	ground_group.name = "GroundAndTerraces"
 	root.add_child(ground_group)
 
-	# West & Sunlit Plaza main floor: X = -26..+10.5, Z = -24..+14 (top at Y = 0.0)
-	_add_static_box(ground_group, "PlazaGround", Vector3(-7.75, -0.30, -5.0), Vector3(36.5, 0.60, 38.0), mat_plaza)
+	# Sunlit Plaza & Market Quarter floor: X = -16.5..+10.5, Z = -22.5..+14.0 (top at Y = 0.0)
+	_add_static_box(ground_group, "PlazaGround", Vector3(-3.0, -0.30, -4.25), Vector3(27.0, 0.60, 36.5), mat_plaza)
 	# South Adventurers' Gate approach & exit road: X = -10..+10, Z = +14..+20 (top at Y = 0.0)
 	_add_static_box(ground_group, "GateApproachFloor", Vector3(0.0, -0.30, 17.0), Vector3(20.0, 0.60, 6.0), mat_cobble_road)
-	# Decorative cobblestone avenue strip from plaza through gate (Z = 6..20)
-	_add_visual_box(ground_group, "GateAvenue", Vector3(0.0, 0.015, 13.0), Vector3(6.2, 0.03, 14.0), mat_cobble_road, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	# Decorative cobblestone avenue strip from Guildhall stairs through gate (Z = -15.5..+20)
+	_add_visual_box(ground_group, "GateAvenue", Vector3(0.0, 0.015, 2.25), Vector3(5.6, 0.03, 35.5), mat_cobble_road, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	# West Street linking Sunlit Plaza to Training Grounds & PvP Arena (Z = -6.5..-1.5)
+	_add_visual_box(ground_group, "WestPromenadeRoad", Vector3(-20.0, 0.015, -4.0), Vector3(24.0, 0.03, 4.4), mat_cobble_road, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 
 	# Circular floral mosaic medallion at (0, 0.02, -4)
 	_build_mosaic_medallion(ground_group, Vector3(0.0, 0.02, -4.0), mat_plaza_trim, mat_plaster_cream, mat_banner_crimson, mat_gold)
 
-	# 2. Shimmering Canal (X = +10.5..+16.5, Y = -0.6) & Embankments
-	var canal_group: Node3D = Node3D.new()
-	canal_group.name = "CanalAndBridge"
-	root.add_child(canal_group)
+	# 2. Canal & Artisan Terrace (District 2)
+	MainZoneDistricts.build_canal_and_artisan_terrace(root, ground_group, mats, lantern_lights)
 
-	_add_static_box(canal_group, "CanalBed", Vector3(13.5, -1.65, -3.0), Vector3(6.2, 0.50, 42.0), mat_canal_bed)
-	_add_visual_box(canal_group, "CanalWater", Vector3(13.5, -0.60, -3.0), Vector3(5.8, 0.12, 42.0), mat_water, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	# 3. Guildhall & Residential Quarter (District 3)
+	MainZoneDistricts.build_guildhall_and_residential_quarter(root, ground_group, mats, lantern_lights)
 
-	# Embankment walls + balustrades (with clean opening at Z = -5.8 .. -2.2 for the arched bridge!)
-	_add_static_box(canal_group, "WestEmbankment", Vector3(10.35, -0.55, -3.0), Vector3(0.5, 1.1, 42.0), mat_stone_wall)
-	_add_static_box(canal_group, "EastEmbankment", Vector3(16.65, 0.15, -3.0), Vector3(0.5, 2.5, 42.0), mat_stone_wall)
+	# 4. Training Grounds & PvP Arena Ward (District 4)
+	MainZoneDistricts.build_training_and_pvp_ward(root, ground_group, mats, lantern_lights)
 
-	# Balustrades along plaza edge (X = 10.25) leaving bridge gap Z = -5.8 .. -2.2
-	_build_balustrade_segment(canal_group, Vector3(10.25, 0.0, -12.0), 12.0, mat_stone_wall, mat_stone_dark)
-	_build_balustrade_segment(canal_group, Vector3(10.25, 0.0, 5.0), 14.0, mat_stone_wall, mat_stone_dark)
-	# Balustrades along terrace edge (X = 16.75, Y = 1.4) leaving bridge gap Z = -5.8 .. -2.2
-	_build_balustrade_segment(canal_group, Vector3(16.75, 1.4, -12.0), 12.0, mat_stone_wall, mat_stone_dark)
-	_build_balustrade_segment(canal_group, Vector3(16.75, 1.4, 5.0), 14.0, mat_stone_wall, mat_stone_dark)
-
-	# Raised Canal Terrace floor: X = +16.7..+26.5, Z = -22..+14, top at Y = +1.4
-	_add_static_box(ground_group, "CanalTerraceGround", Vector3(21.6, 0.20, -4.0), Vector3(9.8, 2.40, 36.0), mat_plaza)
-	_add_visual_box(ground_group, "TerraceTrim", Vector3(21.6, 1.41, -4.0), Vector3(8.6, 0.02, 26.0), mat_plaza_trim, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-
-	# Arched Stone Bridge at Z = -4 (gentle navigable ramps <= 20 deg connecting Y=0 plaza to Y=1.4 terrace)
-	_build_arched_bridge(canal_group, Vector3(13.5, 0.0, -4.0), mat_stone_wall, mat_stone_dark, mat_vine, mat_lantern_glow, lantern_lights)
-
-	# 3. North Edge Townhouses (-Z edge, Z = -17) + 3 Striped Market Stalls
+	# 5. Sunlit Plaza & Market Quarter Shops, Bank, Species Shop & Props
 	var buildings_group: Node3D = Node3D.new()
 	buildings_group.name = "PlazaBuildingsAndMarket"
 	root.add_child(buildings_group)
 
-	_build_townhouse(buildings_group, "TownhouseWest", Vector3(-12.5, 0.0, -18.0), Vector3(6.6, 4.4, 4.6), mat_plaster_cream, mat_terracotta_roof, mat_wood, mat_window_glow, mat_vine)
-	_build_townhouse(buildings_group, "TownhouseCenter", Vector3(-4.5, 0.0, -18.2), Vector3(7.4, 5.0, 4.8), mat_plaster_peach, mat_slate_roof, mat_wood, mat_window_glow, mat_vine)
-	_build_townhouse(buildings_group, "TownhouseEast", Vector3(4.2, 0.0, -18.0), Vector3(7.2, 4.6, 4.6), mat_plaster_cream, mat_terracotta_roof, mat_wood, mat_window_glow, mat_vine)
-
-	# West edge (-X) Guild Hall / Side Townhouses (keeps foreground +X/+Z completely clear)
-	_build_townhouse(buildings_group, "GuildhallWestNorth", Vector3(-18.8, 0.0, -11.5), Vector3(5.2, 4.6, 7.6), mat_stone_wall, mat_terracotta_roof, mat_wood, mat_window_glow, mat_vine)
-	_build_townhouse(buildings_group, "CraftshopWestSouth", Vector3(-19.0, 0.0, -1.0), Vector3(5.0, 4.0, 7.0), mat_plaster_cream, mat_slate_roof, mat_wood, mat_window_glow, mat_vine)
-
-	# 3 Striped Market Stalls along Z = -13.8
 	var mat_stall_red: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.82, 0.22, 0.20), 0.85)
 	var mat_stall_cream: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.96, 0.92, 0.82), 0.85)
 	var mat_stall_green: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.18, 0.50, 0.28), 0.85)
 	var mat_stall_lavender: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.62, 0.44, 0.80), 0.85)
+	var mat_stall_teal: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.20, 0.58, 0.64), 0.85)
 
-	_build_market_stall(buildings_group, "FruitStall", Vector3(-9.5, 0.0, -13.8), mat_wood, mat_stall_red, mat_stall_cream, "fruit")
-	_build_market_stall(buildings_group, "BookStall", Vector3(-2.5, 0.0, -13.8), mat_wood, mat_stall_green, mat_stall_green, "books")
-	_build_market_stall(buildings_group, "FlowerStall", Vector3(4.5, 0.0, -13.8), mat_wood, mat_stall_lavender, mat_stall_cream, "flowers")
+	# 3 Striped Market Stalls flanking central grand avenue (leaving X = -2.8..+2.8 clear!)
+	_build_market_stall(buildings_group, "FruitStall", Vector3(-10.5, 0.0, -11.5), mat_wood, mat_stall_red, mat_stall_cream, "fruit")
+	_build_market_stall(buildings_group, "BookStall", Vector3(-5.2, 0.0, -11.5), mat_wood, mat_stall_green, mat_stall_green, "books")
+	_build_market_stall(buildings_group, "FlowerStall", Vector3(5.8, 0.0, -11.5), mat_wood, mat_stall_lavender, mat_stall_cream, "flowers")
 
-	# Canal Terrace Cozy Inn / Starting Home facade (on -Z edge at Y = 1.4) + Training Grounds corner
-	var terrace_group: Node3D = Node3D.new()
-	terrace_group.name = "CanalTerraceDetails"
-	root.add_child(terrace_group)
+	# Potion Vendor stall along west plaza edge (-13.8, 0, -4.5)
+	_build_potion_vendor_stall(buildings_group, Vector3(-13.8, 0.0, -4.5), mat_wood, mat_stall_teal, mat_stall_cream, mat_ember_glow)
 
-	_build_townhouse(terrace_group, "CozyInnFacade", Vector3(21.5, 1.4, -15.8), Vector3(6.8, 4.4, 4.6), mat_plaster_peach, mat_terracotta_roof, mat_wood, mat_window_glow, mat_vine)
-	# Adventurers' Guild Banner Post on Terrace
-	_build_banner_post(terrace_group, "GuildBannerPost", Vector3(18.8, 1.4, -9.2), mat_iron, mat_banner_crimson, mat_gold)
-	# Training Grounds corner props (leaving (21.0, 1.4, -4.0) open for Training Dummy interactable)
-	_build_training_grounds_props(terrace_group, Vector3(21.0, 1.4, -4.0), mat_wood, mat_wood_light, mat_iron, mat_stone_dark)
+	# Bank Counter (10 shared slots) along north-west Market Quarter (-10.5, 0, -18.5)
+	_build_bank_pavilion(buildings_group, Vector3(-10.5, 0.0, -18.5), mat_stone_wall, mat_stone_dark, mat_wood, mat_gold, mat_banner_azure)
 
-	# 4. Plaza greenery, planters, crates, banners & glowing iron lanterns
+	# Species-Changing Shop stall along north-east Market Quarter (+6.5, 0, -18.5)
+	_build_species_shop_pavilion(buildings_group, Vector3(6.5, 0.0, -18.5), mat_plaster_cream, mat_stall_lavender, mat_wood, mat_gold, mat_window_glow)
+
+	# Plaza lanterns, trees, flower planters & banners
 	var props_group: Node3D = Node3D.new()
 	props_group.name = "PlazaPropsAndLanterns"
 	root.add_child(props_group)
 
 	var lantern_positions: Array[Vector3] = [
-		Vector3(-12.5, 0.0, -11.5),
-		Vector3(7.8, 0.0, -11.5),
+		Vector3(-13.2, 0.0, -9.2),
+		Vector3(8.2, 0.0, -9.2),
 		Vector3(10.25, 0.0, -6.4),
 		Vector3(10.25, 0.0, -1.6),
-		Vector3(16.75, 1.4, -6.4),
-		Vector3(16.75, 1.4, -1.6),
-		Vector3(23.5, 1.4, -10.5),
+		Vector3(10.25, 0.0, -13.6),
+		Vector3(10.25, 0.0, -18.4),
 		Vector3(-4.2, 0.0, 10.5),
 		Vector3(4.2, 0.0, 10.5),
 	]
 	for idx: int in range(lantern_positions.size()):
 		_build_iron_lantern(props_group, "PlazaLantern_%d" % idx, lantern_positions[idx], mat_iron, mat_lantern_glow, lantern_lights)
 
-	# Plaza trees in stone planters (matching cozy plaza composition)
-	_build_plaza_tree_planter(props_group, "TreePlanterNW", Vector3(-13.8, 0.0, -9.0), mat_stone_wall, mat_wood, mat_foliage_bright)
-	_build_plaza_tree_planter(props_group, "TreePlanterCanal", Vector3(7.2, 0.0, -0.5), mat_stone_wall, mat_wood, mat_foliage)
+	_build_plaza_tree_planter(props_group, "TreePlanterNW", Vector3(-14.2, 0.0, -11.5), mat_stone_wall, mat_wood, mat_foliage_bright)
+	_build_plaza_tree_planter(props_group, "TreePlanterCanal", Vector3(7.4, 0.0, -0.5), mat_stone_wall, mat_wood, mat_foliage)
 	_build_plaza_tree_planter(props_group, "TreePlanterSW", Vector3(-12.5, 0.0, 5.5), mat_stone_wall, mat_wood, mat_foliage_bright)
 
-	# Crimson heraldic banners & crates
 	_build_banner_post(props_group, "PlazaBannerSouth", Vector3(-5.0, 0.0, 5.5), mat_iron, mat_banner_crimson, mat_gold)
-	_build_banner_post(props_group, "PlazaBannerNorth", Vector3(8.5, 0.0, -15.0), mat_iron, mat_banner_crimson, mat_gold)
-	_build_crate_cluster(props_group, Vector3(-14.2, 0.0, -13.2), mat_wood, mat_wood_light)
-	_build_flower_box(props_group, Vector3(-6.2, 0.0, -13.5), mat_wood, mat_foliage_bright)
-	_build_flower_box(props_group, Vector3(1.0, 0.0, -13.5), mat_wood, mat_foliage_bright)
+	_build_banner_post(props_group, "PlazaBannerNorth", Vector3(8.8, 0.0, -14.2), mat_iron, mat_banner_crimson, mat_gold)
+	_build_crate_cluster(props_group, Vector3(-14.2, 0.0, -15.2), mat_wood, mat_wood_light)
+	_build_flower_box(props_group, Vector3(-7.8, 0.0, -11.5), mat_wood, mat_foliage_bright)
+	_build_flower_box(props_group, Vector3(3.4, 0.0, -11.5), mat_wood, mat_foliage_bright)
 
-	# 5. Adventurers' Gate (Z = +10 .. +20, X = -6 .. +6) + City Wall Flanks
+	# 6. Adventurers' Gate (District 5: Z = +10 .. +20, X = -6 .. +6)
 	var gate_group: Node3D = Node3D.new()
 	gate_group.name = "AdventurersGate"
 	root.add_child(gate_group)
 
 	_build_adventurers_gate(gate_group, mat_stone_wall, mat_stone_dark, mat_wood, mat_banner_crimson, mat_gold, mat_iron, mat_lantern_glow, lantern_lights)
 
-	# Natural boundary cliffs/hedges/walls enclosing Main Zone (leaving gate road X=-4.5..4.5 open south!)
+	# 7. City Boundaries & Natural Enclosures (leaving Adventurers' Gate X = -4.5..4.5 open south!)
 	var bounds_group: Node3D = Node3D.new()
 	bounds_group.name = "NaturalBoundaries"
 	root.add_child(bounds_group)
 
-	_add_static_box(bounds_group, "NorthBoundary", Vector3(0.0, 1.5, -20.8), Vector3(54.0, 3.0, 1.6), mat_stone_dark, false)
-	_add_static_box(bounds_group, "WestBoundary", Vector3(-22.2, 1.5, -1.0), Vector3(1.6, 3.0, 42.0), mat_stone_dark, false)
-	# East terrace low stone parapet (keeps foreground +X clear visually while preventing falling off)
-	_add_static_box(bounds_group, "EastTerraceParapet", Vector3(25.6, 1.85, -4.0), Vector3(0.8, 0.9, 34.0), mat_stone_wall)
-	# South wall flanks west & east of Adventurers' Gate
-	_add_static_box(bounds_group, "SouthWallWest", Vector3(-13.8, 1.1, 15.5), Vector3(16.0, 2.2, 1.8), mat_stone_wall)
-	_add_static_box(bounds_group, "SouthWallEast", Vector3(15.6, 1.5, 15.5), Vector3(19.6, 3.0, 1.8), mat_stone_wall)
-	# Decorative hedges & trees along wall flanks
-	_build_hedge_row(bounds_group, Vector3(-13.5, 0.0, 13.8), 14.0, mat_foliage)
-	_build_hedge_row(bounds_group, Vector3(14.5, 0.0, 13.8), 14.0, mat_foliage)
+	_add_static_box(bounds_group, "NorthGuildBoundary", Vector3(3.0, 3.8, -46.8), Vector3(44.0, 4.0, 1.6), mat_stone_dark, false)
+	_add_static_box(bounds_group, "NorthWestWardBoundary", Vector3(-33.0, 1.5, -21.2), Vector3(30.5, 3.0, 1.6), mat_stone_dark, false)
+	_add_static_box(bounds_group, "NorthArtisanParapet", Vector3(29.4, 1.85, -22.2), Vector3(10.2, 0.90, 0.6), mat_stone_wall)
+	_add_static_box(bounds_group, "GuildWestBoundary", Vector3(-18.8, 3.8, -34.0), Vector3(1.6, 4.0, 26.0), mat_stone_dark, false)
+	_add_static_box(bounds_group, "GuildEastBoundary", Vector3(24.8, 3.8, -34.5), Vector3(1.6, 4.0, 25.0), mat_stone_dark, false)
+	_add_static_box(bounds_group, "WestBoundary", Vector3(-48.0, 1.5, -3.5), Vector3(1.6, 3.0, 36.0), mat_stone_dark, false)
+	_add_static_box(bounds_group, "EastTerraceParapet", Vector3(34.2, 1.85, -4.75), Vector3(0.8, 0.9, 35.5), mat_stone_wall)
+	_add_static_box(bounds_group, "SouthWallWest", Vector3(-27.3, 1.2, 14.5), Vector3(41.4, 2.4, 1.8), mat_stone_wall)
+	_add_static_box(bounds_group, "SouthWallEast", Vector3(20.55, 1.5, 14.5), Vector3(27.9, 3.0, 1.8), mat_stone_wall)
+	_build_hedge_row(bounds_group, Vector3(-13.5, 0.0, 12.8), 14.0, mat_foliage)
+	_build_hedge_row(bounds_group, Vector3(14.5, 0.0, 12.8), 14.0, mat_foliage)
 
-	# 6. Scenic Capital Backdrop beyond playable edges (-Z and -X hillside/rooftops/trees)
-	_build_scenic_backdrop(root, mat_plaster_cream, mat_plaster_peach, mat_terracotta_roof, mat_slate_roof, mat_stone_wall, mat_foliage, mat_foliage_bright)
+	# 8. Multi-tiered Capital Backdrop
+	MainZoneDistricts.build_capital_backdrop(root, mats)
 
-	# 7. NPC & Interactable Spawn Markers (Wave 3 instantiates interactive scenes)
+	# 9. Lively Animal NPC Spawns (16 distinct NPCs across all 5 districts)
+	_populate_npc_spawns(npc_spawns)
+
+	# 10. Practice Enemy Marker (Training Grounds)
+	var practice_enemy: Dictionary = {
+		"id": "training_practice_slime",
+		"enemy_type": "bramble_slime",
+		"position": Vector3(-27.5, 0.0, -11.0),
+		"zone_id": Terms.ZoneId.MAIN_ZONE,
+		"subzone_id": Terms.SubzoneId.TRAINING_GROUNDS,
+		"is_objective_target": false,
+		"is_practice_enemy": true,
+	}
+	enemy_spawns.append(practice_enemy)
+	practice_enemy_spawns.append(practice_enemy.duplicate())
+
+	# 11. Interactive Markers (preserving main_training_dummy first & main_zone_gate at exact coords)
+	_populate_interactable_spawns(interactable_spawns)
+
+	return {
+		"root": root,
+		"lantern_lights": lantern_lights,
+		"emissive_materials": emissive_materials,
+		"npc_spawns": npc_spawns,
+		"enemy_spawns": enemy_spawns,
+		"practice_enemy_spawns": practice_enemy_spawns,
+		"interactable_spawns": interactable_spawns,
+		"player_spawns": player_spawns,
+		"subzone_regions": subzone_regions,
+		"pvp_arena_bounds": pvp_arena_bounds,
+		"training_grounds_bounds": training_grounds_bounds,
+	}
+
+
+static func _populate_npc_spawns(npc_spawns: Array[Dictionary]) -> void:
 	npc_spawns.append({
 		"id": "pippin_grocer",
 		"name": "Pippin",
 		"role": "Fruit Merchant",
+		"npc_role": "merchant",
 		"species": Terms.SpeciesId.RABBIT,
-		"position": Vector3(-9.5, 0.0, -12.0),
+		"position": Vector3(-10.5, 0.0, -9.8),
 		"facing_yaw": 0.0,
 		"dialogue": "Fresh sun-ripened oranges! Stock up before heading past the gate.",
-		"subzone_id": Terms.SubzoneId.SUNLIT_PLAZA,
+		"dialogue_lines": [
+			"Fresh sun-ripened oranges! Stock up before heading past the gate.",
+			"Safe-haven potion refills right here in Sunlit Plaza!",
+		],
+		"has_full_dialogue": false,
+		"subzone_id": Terms.SubzoneId.MARKET_QUARTER,
 	})
 	npc_spawns.append({
 		"id": "bramble_scribe",
 		"name": "Bramble",
 		"role": "Guild Chronicler",
+		"npc_role": "guild_steward",
 		"species": Terms.SpeciesId.OWL,
-		"position": Vector3(-2.5, 0.0, -12.0),
+		"position": Vector3(-5.2, 0.0, -9.8),
 		"facing_yaw": 0.0,
 		"dialogue": "Every Story Arc begins with a single page. Have you visited the Collapsed Statue?",
-		"subzone_id": Terms.SubzoneId.SUNLIT_PLAZA,
+		"dialogue_lines": [
+			"Every Story Arc begins with a single page. Have you visited the Collapsed Statue?",
+			"Speak with the stewards up the Grand Stairway in Guildhall Quarter for repeatable contracts.",
+		],
+		"has_full_dialogue": true,
+		"subzone_id": Terms.SubzoneId.MARKET_QUARTER,
 	})
 	npc_spawns.append({
 		"id": "petal_florist",
 		"name": "Petal",
 		"role": "Florist",
+		"npc_role": "townsfolk",
 		"species": Terms.SpeciesId.CAT,
-		"position": Vector3(4.5, 0.0, -12.0),
+		"position": Vector3(5.8, 0.0, -9.8),
 		"facing_yaw": 0.0,
 		"dialogue": "Meadow blooms smell sweetest right after dawn!",
+		"dialogue_lines": [
+			"Meadow blooms smell sweetest right after dawn!",
+			"Window planters brighten up any Cottage or Manor garden.",
+		],
+		"has_full_dialogue": false,
+		"subzone_id": Terms.SubzoneId.MARKET_QUARTER,
+	})
+	npc_spawns.append({
+		"id": "sage_apothecary",
+		"name": "Sage",
+		"role": "Potion Vendor",
+		"npc_role": "merchant",
+		"species": Terms.SpeciesId.FOX,
+		"position": Vector3(-12.2, 0.0, -4.5),
+		"facing_yaw": 1.57,
+		"dialogue": "Need Healing Potions refilled? Capital prices are gentle on adventurers!",
+		"dialogue_lines": [
+			"Need Healing Potions refilled? Capital prices are gentle on adventurers!",
+			"Refilling in the Main Zone costs far less than buying from wild camps.",
+		],
+		"has_full_dialogue": false,
 		"subzone_id": Terms.SubzoneId.SUNLIT_PLAZA,
+	})
+	npc_spawns.append({
+		"id": "vaultkeeper_barnaby",
+		"name": "Barnaby",
+		"role": "Banker",
+		"npc_role": "banker",
+		"species": Terms.SpeciesId.BADGER,
+		"position": Vector3(-10.5, 0.0, -16.0),
+		"facing_yaw": 0.0,
+		"dialogue": "Ten shared Bank slots ready to safeguard treasures across all your characters!",
+		"dialogue_lines": [
+			"Ten shared Bank slots ready to safeguard treasures across all your characters!",
+			"Your Personal Storage chests at home stay private to each adventurer.",
+		],
+		"has_full_dialogue": false,
+		"subzone_id": Terms.SubzoneId.MARKET_QUARTER,
+	})
+	npc_spawns.append({
+		"id": "stylist_mallow",
+		"name": "Mallow",
+		"role": "Species Stylist",
+		"npc_role": "species_shop",
+		"species": Terms.SpeciesId.CAT,
+		"position": Vector3(6.5, 0.0, -16.0),
+		"facing_yaw": 0.0,
+		"dialogue": "Fancy trying a new look? Switching to any unlocked species is always free!",
+		"dialogue_lines": [
+			"Fancy trying a new look? Switching to any unlocked species is always free!",
+			"All your gear, Attributes, and Abilities remain completely untouched.",
+		],
+		"has_full_dialogue": false,
+		"subzone_id": Terms.SubzoneId.MARKET_QUARTER,
 	})
 	npc_spawns.append({
 		"id": "guild_instructor",
 		"name": "Sergeant Oak",
 		"role": "Training Master",
+		"npc_role": "guild_steward",
 		"species": Terms.SpeciesId.BEAR,
 		"position": Vector3(19.2, 1.4, -7.0),
 		"facing_yaw": -0.4,
 		"dialogue": "Test your weapons and Cooperative Ability Synergies on the dummy anytime!",
+		"dialogue_lines": [
+			"Test your weapons and Cooperative Ability Synergies on the dummy anytime!",
+			"Cross west of Sunlit Plaza for the full Training Grounds and PvP Arena!",
+		],
+		"has_full_dialogue": true,
 		"subzone_id": Terms.SubzoneId.CANAL_TERRACE,
+	})
+	npc_spawns.append({
+		"id": "anvil_flint",
+		"name": "Flint",
+		"role": "Master Blacksmith",
+		"npc_role": "blacksmith",
+		"species": Terms.SpeciesId.BOAR,
+		"position": Vector3(26.2, 1.4, -8.5),
+		"facing_yaw": -1.57,
+		"dialogue": "Bring learned recipes and crafting materials—my forge never misses an upgrade!",
+		"dialogue_lines": [
+			"Bring learned recipes and crafting materials—my forge never misses an upgrade!",
+			"Upgrading gear here is 100% reliable; no blade ever breaks on my anvil.",
+		],
+		"has_full_dialogue": true,
+		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
+	})
+	npc_spawns.append({
+		"id": "tailor_thimble",
+		"name": "Thimble",
+		"role": "Tailor & Stitcher",
+		"npc_role": "stitching_shop",
+		"species": Terms.SpeciesId.RABBIT,
+		"position": Vector3(26.2, 1.4, 2.5),
+		"facing_yaw": -1.57,
+		"dialogue": "Catalogue favorite gear appearances here—shared across all your characters!",
+		"dialogue_lines": [
+			"Catalogue favorite gear appearances here—shared across all your characters!",
+			"Cataloguing consumes the piece, then you can restyle matching gear anytime for Gold.",
+		],
+		"has_full_dialogue": false,
+		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
+	})
+	npc_spawns.append({
+		"id": "tradesfolk_steward",
+		"name": "Alder",
+		"role": "Tradesfolk Guild Steward",
+		"npc_role": "tradesfolk_guild",
+		"species": Terms.SpeciesId.BADGER,
+		"position": Vector3(28.5, 1.4, -14.2),
+		"facing_yaw": 0.0,
+		"dialogue": "Smiths, carpenters, and bakers keep the kingdom moving. Care for a Guild Contract?",
+		"dialogue_lines": [
+			"Smiths, carpenters, and bakers keep the kingdom moving. Care for a Guild Contract?",
+			"Tradesfolk contracts reward Gold, XP, and prized crafting ingredients.",
+		],
+		"has_full_dialogue": true,
+		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
+	})
+	npc_spawns.append({
+		"id": "adventurers_steward",
+		"name": "Commander Lyra",
+		"role": "Adventurers' Guild Steward",
+		"npc_role": "guild_steward",
+		"species": Terms.SpeciesId.FOX,
+		"position": Vector3(-8.5, 2.4, -26.5),
+		"facing_yaw": 0.0,
+		"dialogue": "Welcome to the Adventurers' Guild! Check the board for field contracts and Zone news.",
+		"dialogue_lines": [
+			"Welcome to the Adventurers' Guild! Check the board for field contracts and Zone news.",
+			"Difficulty ratings are honest field assessments—prepare wisely before tackling Elite packs!",
+		],
+		"has_full_dialogue": true,
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+	})
+	npc_spawns.append({
+		"id": "merchants_steward",
+		"name": "Gideon",
+		"role": "Merchants' Guild Steward",
+		"npc_role": "merchants_guild",
+		"species": Terms.SpeciesId.OWL,
+		"position": Vector3(2.5, 2.4, -26.5),
+		"facing_yaw": 0.0,
+		"dialogue": "Caravan routes are humming! Take a Merchants' Guild delivery contract whenever you travel.",
+		"dialogue_lines": [
+			"Caravan routes are humming! Take a Merchants' Guild delivery contract whenever you travel.",
+			"Membership is always voluntary—merchants and adventurers trade as partners.",
+		],
+		"has_full_dialogue": true,
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+	})
+	npc_spawns.append({
+		"id": "real_estate_wren",
+		"name": "Wren",
+		"role": "Property Steward",
+		"npc_role": "real_estate",
+		"species": Terms.SpeciesId.RABBIT,
+		"position": Vector3(-15.4, 2.4, -26.8),
+		"facing_yaw": 0.3,
+		"dialogue": "Looking for a Cottage, Townhouse, or Manor? Walk up Residential Lane to preview each plot!",
+		"dialogue_lines": [
+			"Looking for a Cottage, Townhouse, or Manor? Walk up Residential Lane to preview each plot!",
+			"Your Starting Home above the Cozy Inn is always yours, and Personal Storage links across all homes.",
+		],
+		"has_full_dialogue": true,
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
 	})
 	npc_spawns.append({
 		"id": "captain_rowan",
 		"name": "Captain Rowan",
 		"role": "Gate Warden",
+		"npc_role": "guild_steward",
 		"species": Terms.SpeciesId.STAG,
 		"position": Vector3(-4.0, 0.0, 11.2),
 		"facing_yaw": 0.4,
 		"dialogue": "Thorn boars and a Briar Warden have claimed the Overlook in Sunlit Meadow. Stay sharp!",
+		"dialogue_lines": [
+			"Thorn boars and a Briar Warden have claimed the Overlook in Sunlit Meadow. Stay sharp!",
+			"Use the Fast Travel Wagon nearby once you discover Caravan Camp further south.",
+		],
+		"has_full_dialogue": true,
 		"subzone_id": Terms.SubzoneId.ADVENTURERS_GATE,
 	})
+	npc_spawns.append({
+		"id": "strolling_moss",
+		"name": "Moss",
+		"role": "Townsfolk",
+		"npc_role": "townsfolk",
+		"species": Terms.SpeciesId.BEAR,
+		"position": Vector3(5.5, 0.0, 3.0),
+		"facing_yaw": -1.2,
+		"dialogue": "Nothing beats a quiet afternoon stroll around Sunlit Plaza!",
+		"dialogue_lines": [
+			"Nothing beats a quiet afternoon stroll around Sunlit Plaza!",
+			"Have you crossed the twin stone bridges to see Flint's forge?",
+		],
+		"has_full_dialogue": false,
+		"patrol_waypoints": [
+			Vector3(5.5, 0.0, 3.0),
+			Vector3(-6.0, 0.0, 3.0),
+			Vector3(-6.0, 0.0, -6.5),
+			Vector3(5.5, 0.0, -6.5),
+		],
+		"subzone_id": Terms.SubzoneId.SUNLIT_PLAZA,
+	})
+	npc_spawns.append({
+		"id": "strolling_finn",
+		"name": "Finn",
+		"role": "Townsfolk",
+		"npc_role": "townsfolk",
+		"species": Terms.SpeciesId.FOX,
+		"position": Vector3(-5.0, 2.4, -35.8),
+		"facing_yaw": 1.57,
+		"dialogue": "Rosebush Cottage has the brightest flower beds on Residential Lane!",
+		"dialogue_lines": [
+			"Rosebush Cottage has the brightest flower beds on Residential Lane!",
+			"Every home above the Inn Room comes with its own garden to decorate.",
+		],
+		"has_full_dialogue": false,
+		"patrol_waypoints": [
+			Vector3(-12.0, 2.4, -35.8),
+			Vector3(0.5, 2.4, -35.8),
+			Vector3(14.0, 2.4, -35.8),
+			Vector3(0.5, 2.4, -35.8),
+		],
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+	})
 
+
+static func _populate_interactable_spawns(interactable_spawns: Array[Dictionary]) -> void:
+	# Keep main_training_dummy first at (21.0, 1.4, -4.0) for test_world.gd & test_integration.gd
 	interactable_spawns.append({
 		"id": "main_training_dummy",
 		"type": "training_dummy",
@@ -268,18 +572,107 @@ static func build(parent: Node3D = null) -> Dictionary:
 		"subzone_id": Terms.SubzoneId.ADVENTURERS_GATE,
 		"metadata": {"fast_travel_id": "main_zone_gate", "label": "Fast Travel Wagon"},
 	})
+	# Training Grounds Dummies
+	interactable_spawns.append({
+		"id": "training_dummy_west_a",
+		"type": "training_dummy",
+		"position": Vector3(-22.5, 0.0, -8.5),
+		"subzone_id": Terms.SubzoneId.TRAINING_GROUNDS,
+		"metadata": {"label": "Training Dummy (Melee)"},
+	})
+	interactable_spawns.append({
+		"id": "training_dummy_west_b",
+		"type": "training_dummy",
+		"position": Vector3(-22.5, 0.0, -13.5),
+		"subzone_id": Terms.SubzoneId.TRAINING_GROUNDS,
+		"metadata": {"label": "Training Dummy (Ranged/Magic)"},
+	})
+	# Market Quarter Bank & Species Shop
+	interactable_spawns.append({
+		"id": "main_bank_chest",
+		"type": "bank_chest",
+		"position": Vector3(-11.8, 0.0, -17.2),
+		"subzone_id": Terms.SubzoneId.MARKET_QUARTER,
+		"metadata": {"label": "Shared Bank Vault (10 Slots)", "slots": 10},
+	})
+	interactable_spawns.append({
+		"id": "species_shop_mirror",
+		"type": "species_mirror",
+		"position": Vector3(7.8, 0.0, -17.2),
+		"subzone_id": Terms.SubzoneId.MARKET_QUARTER,
+		"metadata": {"label": "Species-Changing Mirror"},
+	})
+	# Artisan Terrace Crafting & Stitching
+	interactable_spawns.append({
+		"id": "blacksmith_anvil",
+		"type": "crafting_anvil",
+		"position": Vector3(27.5, 1.4, -8.5),
+		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
+		"metadata": {"label": "Blacksmith Forge & Anvil"},
+	})
+	interactable_spawns.append({
+		"id": "tailor_stitching_counter",
+		"type": "stitching_counter",
+		"position": Vector3(27.5, 1.4, 2.5),
+		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
+		"metadata": {"label": "Stitching Shop Counter"},
+	})
+	# Guild Contract Boards
+	interactable_spawns.append({
+		"id": "tradesfolk_guild_board",
+		"type": "guild_board",
+		"position": Vector3(28.5, 1.4, -15.5),
+		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
+		"metadata": {"label": "Tradesfolk Guild Board", "guild_id": Terms.GuildId.TRADESFOLK_GUILD},
+	})
+	interactable_spawns.append({
+		"id": "adventurers_guild_board",
+		"type": "guild_board",
+		"position": Vector3(-8.5, 2.4, -27.8),
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+		"metadata": {"label": "Adventurers' Guild Board", "guild_id": Terms.GuildId.ADVENTURERS_GUILD},
+	})
+	interactable_spawns.append({
+		"id": "merchants_guild_board",
+		"type": "guild_board",
+		"position": Vector3(2.5, 2.4, -27.8),
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+		"metadata": {"label": "Merchants' Guild Board", "guild_id": Terms.GuildId.MERCHANTS_GUILD},
+	})
+	# Physical Home Doors (Starting Inn Room + 3 Purchasable Homes)
+	interactable_spawns.append({
+		"id": "home_door_starting_inn",
+		"type": "home_door",
+		"position": Vector3(13.5, 2.4, -28.0),
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+		"metadata": {"label": "Starting Inn Room", "home_id": "starting_inn_room", "home_tier": Terms.HomeTier.STARTING_INN_ROOM},
+	})
+	interactable_spawns.append({
+		"id": "home_door_cottage",
+		"type": "home_door",
+		"position": Vector3(-12.0, 2.4, -37.2),
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+		"metadata": {"label": "Rosebush Cottage", "home_id": "rosebush_cottage", "home_tier": Terms.HomeTier.COTTAGE},
+	})
+	interactable_spawns.append({
+		"id": "home_door_townhouse",
+		"type": "home_door",
+		"position": Vector3(0.5, 2.4, -37.2),
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+		"metadata": {"label": "Sunstone Townhouse", "home_id": "sunstone_townhouse", "home_tier": Terms.HomeTier.TOWNHOUSE},
+	})
+	interactable_spawns.append({
+		"id": "home_door_manor",
+		"type": "home_door",
+		"position": Vector3(14.0, 2.4, -37.2),
+		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
+		"metadata": {"label": "Grand Oak Manor", "home_id": "grand_oak_manor", "home_tier": Terms.HomeTier.MANOR},
+	})
 
-	return {
-		"root": root,
-		"lantern_lights": lantern_lights,
-		"emissive_materials": emissive_materials,
-		"npc_spawns": npc_spawns,
-		"enemy_spawns": enemy_spawns,
-		"interactable_spawns": interactable_spawns,
-		"player_spawns": player_spawns,
-		"subzone_regions": subzone_regions,
-	}
 
+# ---------------------------------------------------------------------------
+# Preserved Static Helper APIs (used by WildZoneBuilder & local Plaza props)
+# ---------------------------------------------------------------------------
 
 static func _add_static_box(
 	parent: Node3D,
@@ -289,23 +682,7 @@ static func _add_static_box(
 	mat: Material,
 	visible_mesh: bool = true
 ) -> StaticBody3D:
-	var body: StaticBody3D = StaticBody3D.new()
-	body.name = node_name
-	body.position = center
-	body.collision_layer = Terms.LAYER_WORLD
-	body.collision_mask = 0
-	parent.add_child(body)
-
-	var shape: BoxShape3D = BoxShape3D.new()
-	shape.size = size
-	var col: CollisionShape3D = CollisionShape3D.new()
-	col.shape = shape
-	body.add_child(col)
-
-	if visible_mesh:
-		var mi: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_box(size), mat, "Mesh")
-		body.add_child(mi)
-	return body
+	return MainZoneDistricts.add_static_box(parent, node_name, center, size, mat, visible_mesh)
 
 
 static func _add_visual_box(
@@ -316,10 +693,65 @@ static func _add_visual_box(
 	mat: Material,
 	shadow: GeometryInstance3D.ShadowCastingSetting = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 ) -> MeshInstance3D:
-	var mi: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_box(size), mat, node_name, shadow)
-	mi.position = center
-	parent.add_child(mi)
-	return mi
+	return MainZoneDistricts.add_visual_box(parent, node_name, center, size, mat, shadow)
+
+
+static func _add_sloped_ramp(
+	parent: Node3D,
+	node_name: String,
+	start_pos: Vector3,
+	end_pos: Vector3,
+	width_z: float,
+	mat: Material
+) -> void:
+	MainZoneDistricts.add_sloped_ramp(parent, node_name, start_pos, end_pos, width_z, mat)
+
+
+static func _build_townhouse(
+	parent: Node3D,
+	node_name: String,
+	pos: Vector3,
+	size: Vector3,
+	mat_wall: Material,
+	mat_roof: Material,
+	mat_wood: Material,
+	mat_window: Material,
+	mat_vine: Material
+) -> void:
+	MainZoneDistricts.build_townhouse(parent, node_name, pos, size, mat_wall, mat_roof, mat_wood, mat_window, mat_vine)
+
+
+static func _build_iron_lantern(
+	parent: Node3D,
+	node_name: String,
+	pos: Vector3,
+	mat_iron: Material,
+	mat_glow: Material,
+	lantern_lights: Array[OmniLight3D]
+) -> void:
+	MainZoneDistricts.build_iron_lantern(parent, node_name, pos, mat_iron, mat_glow, lantern_lights)
+
+
+static func _build_plaza_tree_planter(
+	parent: Node3D,
+	node_name: String,
+	pos: Vector3,
+	mat_stone: Material,
+	mat_wood: Material,
+	mat_leaf: Material
+) -> void:
+	MainZoneDistricts.build_plaza_tree_planter(parent, node_name, pos, mat_stone, mat_wood, mat_leaf)
+
+
+static func _build_banner_post(
+	parent: Node3D,
+	node_name: String,
+	pos: Vector3,
+	mat_iron: Material,
+	mat_crimson: Material,
+	mat_gold: Material
+) -> void:
+	MainZoneDistricts.build_banner_post(parent, node_name, pos, mat_iron, mat_crimson, mat_gold)
 
 
 static func _build_mosaic_medallion(
@@ -352,128 +784,6 @@ static func _build_mosaic_medallion(
 	group.add_child(core)
 
 
-static func _build_balustrade_segment(
-	parent: Node3D,
-	center: Vector3,
-	length_z: float,
-	mat_stone: Material,
-	mat_cap: Material
-) -> void:
-	_add_static_box(parent, "BalustradeWall", center + Vector3(0.0, 0.45, 0.0), Vector3(0.36, 0.90, length_z), mat_stone)
-	_add_visual_box(parent, "BalustradeCap", center + Vector3(0.0, 0.94, 0.0), Vector3(0.46, 0.12, length_z + 0.1), mat_cap)
-
-
-static func _build_arched_bridge(
-	parent: Node3D,
-	center: Vector3,
-	mat_stone: Material,
-	mat_dark: Material,
-	mat_vine: Material,
-	mat_glow: Material,
-	lantern_lights: Array[OmniLight3D]
-) -> void:
-	var bridge: Node3D = Node3D.new()
-	bridge.name = "ArchedStoneBridge"
-	bridge.position = center
-	parent.add_child(bridge)
-
-	# West ramp: X = -4.7 .. 0.0 (world X = 8.8 .. 13.5), Y rises 0.0 -> 1.65 (angle ~ 19.3 deg <= 28 deg)
-	_add_sloped_ramp(bridge, "WestBridgeRamp", Vector3(-4.7, 0.0, 0.0), Vector3(0.0, 1.65, 0.0), 3.6, mat_stone)
-	# Center flat span: X = -0.3 .. +0.7, Y = 1.65
-	_add_static_box(bridge, "BridgeCrown", Vector3(0.2, 1.45, 0.0), Vector3(1.2, 0.40, 3.6), mat_stone)
-	# East gentle ramp: X = 0.0 .. +4.1 (world X = 13.5 .. 17.6), Y drops 1.65 -> 1.40 (~3.5 deg)
-	_add_sloped_ramp(bridge, "EastBridgeRamp", Vector3(0.0, 1.65, 0.0), Vector3(4.1, 1.40, 0.0), 3.6, mat_stone)
-
-	# Visual stone arch & bridge piers underneath
-	_add_visual_box(bridge, "BridgePierWest", Vector3(-2.8, 0.1, 0.0), Vector3(0.9, 2.2, 3.8), mat_dark)
-	_add_visual_box(bridge, "BridgePierEast", Vector3(2.8, 0.2, 0.0), Vector3(0.9, 2.4, 3.8), mat_dark)
-	# Low decorative side curbs (height 0.45m so players & bridge stay visually crisp)
-	_add_static_box(bridge, "BridgeRailNorth", Vector3(0.0, 1.75, -1.75), Vector3(7.6, 0.65, 0.26), mat_dark)
-	_add_static_box(bridge, "BridgeRailSouth", Vector3(0.0, 1.75, 1.75), Vector3(7.6, 0.65, 0.26), mat_dark)
-
-	# Draped vines on bridge flanks
-	_add_visual_box(bridge, "BridgeVineN", Vector3(0.0, 1.20, -1.90), Vector3(2.4, 0.85, 0.12), mat_vine)
-	_add_visual_box(bridge, "BridgeVineS", Vector3(0.5, 1.15, 1.90), Vector3(2.2, 0.90, 0.12), mat_vine)
-
-	# Crown lantern posts on bridge north edge (keeps south foreground cleaner)
-	var iron: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.20, 0.21, 0.24), 0.55, 0.4)
-	_build_iron_lantern(bridge, "BridgeLantern", Vector3(0.0, 2.0, -1.75), iron, mat_glow, lantern_lights)
-
-
-static func _add_sloped_ramp(
-	parent: Node3D,
-	node_name: String,
-	start_pos: Vector3,
-	end_pos: Vector3,
-	width_z: float,
-	mat: Material
-) -> void:
-	var dx: float = end_pos.x - start_pos.x
-	var dy: float = end_pos.y - start_pos.y
-	var length: float = sqrt(dx * dx + dy * dy)
-	var angle_z: float = atan2(dy, dx)
-	var mid: Vector3 = (start_pos + end_pos) * 0.5
-	var thickness: float = 0.45
-
-	var body: StaticBody3D = StaticBody3D.new()
-	body.name = node_name
-	body.position = mid + Vector3(0.0, -thickness * 0.5 * cos(angle_z), 0.0)
-	body.rotation.z = angle_z
-	body.collision_layer = Terms.LAYER_WORLD
-	body.collision_mask = 0
-	parent.add_child(body)
-
-	var shape: BoxShape3D = BoxShape3D.new()
-	shape.size = Vector3(length + 0.15, thickness, width_z)
-	var col: CollisionShape3D = CollisionShape3D.new()
-	col.shape = shape
-	body.add_child(col)
-
-	var mi: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_box(shape.size), mat, "Mesh")
-	body.add_child(mi)
-
-
-static func _build_townhouse(
-	parent: Node3D,
-	node_name: String,
-	pos: Vector3,
-	size: Vector3,
-	mat_wall: Material,
-	mat_roof: Material,
-	mat_wood: Material,
-	mat_window: Material,
-	mat_vine: Material
-) -> void:
-	var house: Node3D = Node3D.new()
-	house.name = node_name
-	house.position = pos
-	parent.add_child(house)
-
-	_add_static_box(house, "Body", Vector3(0.0, size.y * 0.5, 0.0), size, mat_wall)
-
-	# Pitched terracotta/slate roof using MeshFactory.create_prism_roof
-	var roof_mesh: ArrayMesh = MeshFactory.create_prism_roof(size.x + 0.6, size.y * 0.48, size.z + 0.6)
-	var roof: MeshInstance3D = MeshFactory.make_mesh_instance(roof_mesh, mat_roof, "Roof")
-	roof.position = Vector3(0.0, size.y, 0.0)
-	house.add_child(roof)
-
-	# Timber framing & stone chimney
-	_add_visual_box(house, "TimberBeam", Vector3(0.0, size.y * 0.52, size.z * 0.5 + 0.03), Vector3(size.x + 0.08, 0.18, 0.10), mat_wood)
-	_add_visual_box(house, "Door", Vector3(0.0, 0.95, size.z * 0.5 + 0.04), Vector3(1.15, 1.9, 0.12), mat_wood)
-
-	# Warm glowing arched windows
-	for x_off: float in [-size.x * 0.28, size.x * 0.28]:
-		_add_visual_box(house, "WindowUpper", Vector3(x_off, size.y * 0.72, size.z * 0.5 + 0.05), Vector3(0.75, 0.95, 0.08), mat_window, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-		var arch: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(0.37, 0.37, 0.08, 8), mat_window, "WindowArch", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-		arch.position = Vector3(x_off, size.y * 0.72 + 0.46, size.z * 0.5 + 0.05)
-		arch.rotation.x = PI * 0.5
-		house.add_child(arch)
-
-	# Draped ivy/vines
-	_add_visual_box(house, "IvyLeft", Vector3(-size.x * 0.40, size.y * 0.62, size.z * 0.5 + 0.08), Vector3(0.75, 1.6, 0.12), mat_vine)
-	_add_visual_box(house, "IvyRight", Vector3(size.x * 0.36, size.y * 0.78, size.z * 0.5 + 0.08), Vector3(0.65, 1.1, 0.12), mat_vine)
-
-
 static func _build_market_stall(
 	parent: Node3D,
 	node_name: String,
@@ -488,13 +798,11 @@ static func _build_market_stall(
 	stall.position = pos
 	parent.add_child(stall)
 
-	# Counter & posts
 	_add_static_box(stall, "Counter", Vector3(0.0, 0.50, 0.35), Vector3(3.2, 1.0, 1.0), mat_wood)
 	for x_post: float in [-1.45, 1.45]:
 		_add_visual_box(stall, "PostFront", Vector3(x_post, 1.25, 0.78), Vector3(0.14, 2.5, 0.14), mat_wood)
 		_add_visual_box(stall, "PostBack", Vector3(x_post, 1.35, -0.78), Vector3(0.14, 2.7, 0.14), mat_wood)
 
-	# Striped canopy awning
 	var stripe_count: int = 6
 	var stripe_w: float = 3.4 / float(stripe_count)
 	for i: int in range(stripe_count):
@@ -505,7 +813,6 @@ static func _build_market_stall(
 		stripe.rotation.x = 0.24
 		stall.add_child(stripe)
 
-	# Theme goods (fruit, books, or flowers)
 	if theme == "fruit":
 		var mat_orange: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.98, 0.58, 0.14), 0.7)
 		var mat_apple: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.86, 0.20, 0.18), 0.7)
@@ -538,128 +845,80 @@ static func _build_market_stall(
 			stall.add_child(bloom)
 
 
-static func _build_iron_lantern(
+static func _build_potion_vendor_stall(
 	parent: Node3D,
-	node_name: String,
 	pos: Vector3,
-	mat_iron: Material,
-	mat_glow: Material,
-	lantern_lights: Array[OmniLight3D]
+	mat_wood: Material,
+	mat_awning_a: Material,
+	mat_awning_b: Material,
+	mat_glow: Material
 ) -> void:
-	var post: Node3D = Node3D.new()
-	post.name = node_name
-	post.position = pos
-	parent.add_child(post)
+	var stall: Node3D = Node3D.new()
+	stall.name = "PotionVendorStall"
+	stall.position = pos
+	parent.add_child(stall)
 
-	var pole: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(0.08, 0.12, 2.2, 6), mat_iron, "Pole")
-	pole.position = Vector3(0.0, 1.1, 0.0)
-	post.add_child(pole)
+	_add_static_box(stall, "Counter", Vector3(0.4, 0.50, 0.0), Vector3(0.95, 1.0, 2.8), mat_wood)
+	for z_p: float in [-1.25, 1.25]:
+		_add_visual_box(stall, "PostFront", Vector3(0.75, 1.25, z_p), Vector3(0.14, 2.5, 0.14), mat_wood)
+		_add_visual_box(stall, "PostBack", Vector3(-0.75, 1.35, z_p), Vector3(0.14, 2.7, 0.14), mat_wood)
 
-	var bulb: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_box(Vector3(0.28, 0.34, 0.28)), mat_glow, "LanternBulb", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	bulb.position = Vector3(0.0, 2.28, 0.0)
-	post.add_child(bulb)
+	for i: int in range(5):
+		var mat_s: Material = mat_awning_a if i % 2 == 0 else mat_awning_b
+		_add_visual_box(stall, "Stripe_%d" % i, Vector3(0.0, 2.55, -1.2 + float(i) * 0.6), Vector3(1.8, 0.10, 0.56), mat_s)
 
-	var cap: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cone(0.26, 0.22, 4), mat_iron, "LanternCap")
-	cap.position = Vector3(0.0, 2.54, 0.0)
-	cap.rotation.y = PI * 0.25
-	post.add_child(cap)
-
-	var omni: OmniLight3D = OmniLight3D.new()
-	omni.name = "LanternLight"
-	omni.position = Vector3(0.0, 2.30, 0.0)
-	omni.light_color = Color(1.0, 0.78, 0.42)
-	omni.light_energy = 1.5
-	omni.omni_range = 8.5
-	omni.omni_attenuation = 1.4
-	omni.shadow_enabled = false
-	post.add_child(omni)
-	lantern_lights.append(omni)
+	var flask_red: StandardMaterial3D = MeshFactory.make_emissive_material(Color(0.95, 0.25, 0.32), 0.9)
+	var flask_blue: StandardMaterial3D = MeshFactory.make_emissive_material(Color(0.28, 0.68, 0.98), 0.9)
+	for i: int in range(4):
+		var f_mat: Material = flask_red if i % 2 == 0 else (flask_blue if i == 1 else mat_glow)
+		var flask: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_sphere(0.14, 6, 4), f_mat, "PotionFlask_%d" % i, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		flask.position = Vector3(0.45, 1.12, -0.75 + float(i) * 0.5)
+		stall.add_child(flask)
 
 
-static func _build_plaza_tree_planter(
+static func _build_bank_pavilion(
 	parent: Node3D,
-	node_name: String,
 	pos: Vector3,
 	mat_stone: Material,
+	mat_dark: Material,
 	mat_wood: Material,
-	mat_leaf: Material
+	mat_gold: Material,
+	mat_azure: Material
 ) -> void:
-	var group: Node3D = Node3D.new()
-	group.name = node_name
-	group.position = pos
-	parent.add_child(group)
+	var bank: Node3D = Node3D.new()
+	bank.name = "BankPavilion"
+	bank.position = pos
+	parent.add_child(bank)
 
-	var planter: StaticBody3D = StaticBody3D.new()
-	planter.collision_layer = Terms.LAYER_WORLD
-	planter.collision_mask = 0
-	group.add_child(planter)
-
-	var cyl_shape: CylinderShape3D = CylinderShape3D.new()
-	cyl_shape.radius = 1.05
-	cyl_shape.height = 0.8
-	var col: CollisionShape3D = CollisionShape3D.new()
-	col.shape = cyl_shape
-	col.position = Vector3(0.0, 0.4, 0.0)
-	planter.add_child(col)
-
-	var rim: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(1.05, 1.15, 0.55, 8), mat_stone, "PlanterRim")
-	rim.position = Vector3(0.0, 0.275, 0.0)
-	group.add_child(rim)
-
-	var trunk: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(0.22, 0.30, 2.1, 6), mat_wood, "Trunk")
-	trunk.position = Vector3(0.0, 1.35, 0.0)
-	group.add_child(trunk)
-
-	var canopy_a: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_sphere(1.25, 8, 5), mat_leaf, "CanopyMain")
-	canopy_a.position = Vector3(0.0, 2.85, 0.0)
-	group.add_child(canopy_a)
-
-	var canopy_b: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_sphere(0.85, 7, 4), mat_leaf, "CanopySide")
-	canopy_b.position = Vector3(0.55, 2.55, -0.4)
-	group.add_child(canopy_b)
+	_add_static_box(bank, "BankVaultBack", Vector3(0.0, 1.7, -1.3), Vector3(5.2, 3.4, 1.6), mat_stone)
+	_add_static_box(bank, "BankCounter", Vector3(0.0, 0.52, 1.1), Vector3(4.6, 1.04, 0.9), mat_wood)
+	_add_visual_box(bank, "BankRoof", Vector3(0.0, 3.55, -0.4), Vector3(5.6, 0.45, 3.6), mat_dark)
+	_add_visual_box(bank, "BankCrest", Vector3(0.0, 2.6, -0.42), Vector3(1.1, 0.8, 0.14), mat_gold)
+	_add_visual_box(bank, "BankBanner", Vector3(1.9, 2.1, -0.44), Vector3(0.65, 1.2, 0.08), mat_azure)
+	# Bank Vault Chest at (-1.3, 0.0, 1.3) -> world (-11.8, 0.0, -17.2)
+	_add_static_box(bank, "BankVaultChest", Vector3(-1.3, 0.35, 1.3), Vector3(0.95, 0.70, 0.65), mat_gold)
 
 
-static func _build_banner_post(
+static func _build_species_shop_pavilion(
 	parent: Node3D,
-	node_name: String,
 	pos: Vector3,
-	mat_iron: Material,
-	mat_crimson: Material,
-	mat_gold: Material
-) -> void:
-	var b: Node3D = Node3D.new()
-	b.name = node_name
-	b.position = pos
-	parent.add_child(b)
-
-	_add_visual_box(b, "Pole", Vector3(0.0, 1.4, 0.0), Vector3(0.12, 2.8, 0.12), mat_iron)
-	_add_visual_box(b, "Crossbar", Vector3(0.45, 2.6, 0.0), Vector3(0.95, 0.08, 0.08), mat_iron)
-	_add_visual_box(b, "Cloth", Vector3(0.48, 1.95, 0.0), Vector3(0.75, 1.2, 0.04), mat_crimson)
-	_add_visual_box(b, "Emblem", Vector3(0.48, 2.0, 0.03), Vector3(0.24, 0.34, 0.04), mat_gold)
-
-
-static func _build_training_grounds_props(
-	parent: Node3D,
-	dummy_pos: Vector3,
+	mat_wall: Material,
+	mat_awning: Material,
 	mat_wood: Material,
-	mat_wood_light: Material,
-	mat_iron: Material,
-	mat_stone: Material
+	mat_gold: Material,
+	mat_glow: Material
 ) -> void:
-	var tg: Node3D = Node3D.new()
-	tg.name = "TrainingGroundsProps"
-	tg.position = dummy_pos
-	parent.add_child(tg)
+	var shop: Node3D = Node3D.new()
+	shop.name = "SpeciesChangingShop"
+	shop.position = pos
+	parent.add_child(shop)
 
-	# Weapon rack & practice target placed neatly beside (21.0, 1.4, -4.0)
-	_add_static_box(tg, "WeaponRack", Vector3(2.4, 0.65, -2.5), Vector3(0.5, 1.3, 1.8), mat_wood)
-	_add_visual_box(tg, "PracticeSwordA", Vector3(2.3, 0.95, -2.9), Vector3(0.08, 0.95, 0.08), mat_iron)
-	_add_visual_box(tg, "PracticeSwordB", Vector3(2.3, 0.95, -2.1), Vector3(0.08, 0.95, 0.08), mat_wood_light)
-
-	# Low stone training circle pad under dummy_pos (flush, no extra obstacle)
-	var pad: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(1.5, 1.6, 0.04, 12), mat_stone, "TrainingPad", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	pad.position = Vector3(0.0, 0.02, 0.0)
-	tg.add_child(pad)
+	_add_static_box(shop, "ShopWall", Vector3(0.0, 1.5, -1.2), Vector3(4.6, 3.0, 1.4), mat_wall)
+	_add_static_box(shop, "ShopCounter", Vector3(0.0, 0.5, 1.1), Vector3(4.0, 1.0, 0.85), mat_wood)
+	_add_visual_box(shop, "ShopAwning", Vector3(0.0, 2.75, 0.2), Vector3(4.8, 0.22, 2.6), mat_awning)
+	# Full-length ornate mirror at (1.3, 0, 1.3) -> world (7.8, 0, -17.2)
+	_add_static_box(shop, "MirrorFrame", Vector3(1.3, 1.0, 1.3), Vector3(0.95, 1.9, 0.22), mat_gold)
+	_add_visual_box(shop, "MirrorGlass", Vector3(1.3, 1.05, 1.42), Vector3(0.72, 1.55, 0.06), mat_glow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 
 
 static func _build_crate_cluster(parent: Node3D, pos: Vector3, mat_wood: Material, mat_light: Material) -> void:
@@ -691,63 +950,16 @@ static func _build_adventurers_gate(
 	mat_glow: Material,
 	lantern_lights: Array[OmniLight3D]
 ) -> void:
-	# Twin watchtower piers flanking X = -4.5 .. +4.5 clear opening at Z = 15.5
-	_add_static_box(parent, "GateTowerWest", Vector3(-5.5, 2.0, 15.5), Vector3(2.2, 4.0, 2.4), mat_stone)
-	_add_static_box(parent, "GateTowerEast", Vector3(5.5, 2.0, 15.5), Vector3(2.2, 4.0, 2.4), mat_stone)
-	_add_visual_box(parent, "GateArchLintel", Vector3(0.0, 3.65, 15.5), Vector3(9.2, 0.85, 1.8), mat_dark)
-	_add_visual_box(parent, "GateBattlement", Vector3(0.0, 4.25, 15.5), Vector3(12.2, 0.45, 2.0), mat_stone)
-	_add_visual_box(parent, "GateSignBeam", Vector3(0.0, 3.35, 14.5), Vector3(3.4, 0.5, 0.16), mat_wood)
-	_build_banner_post(parent, "GateBannerWest", Vector3(-4.2, 0.0, 14.2), mat_iron, mat_crimson, mat_gold)
-	_build_banner_post(parent, "GateBannerEast", Vector3(4.2, 0.0, 14.2), mat_iron, mat_crimson, mat_gold)
-	_build_iron_lantern(parent, "GateLanternWest", Vector3(-4.2, 0.0, 17.0), mat_iron, mat_glow, lantern_lights)
-	_build_iron_lantern(parent, "GateLanternEast", Vector3(4.2, 0.0, 17.0), mat_iron, mat_glow, lantern_lights)
+	_add_static_box(parent, "GateTowerWest", Vector3(-5.5, 2.0, 14.5), Vector3(2.2, 4.0, 2.4), mat_stone)
+	_add_static_box(parent, "GateTowerEast", Vector3(5.5, 2.0, 14.5), Vector3(2.2, 4.0, 2.4), mat_stone)
+	_add_visual_box(parent, "GateArchLintel", Vector3(0.0, 3.65, 14.5), Vector3(9.2, 0.85, 1.8), mat_dark)
+	_add_visual_box(parent, "GateBattlement", Vector3(0.0, 4.25, 14.5), Vector3(12.2, 0.45, 2.0), mat_stone)
+	_add_visual_box(parent, "GateSignBeam", Vector3(0.0, 3.35, 13.5), Vector3(3.4, 0.5, 0.16), mat_wood)
+	_build_banner_post(parent, "GateBannerWest", Vector3(-4.2, 0.0, 13.2), mat_iron, mat_crimson, mat_gold)
+	_build_banner_post(parent, "GateBannerEast", Vector3(4.2, 0.0, 13.2), mat_iron, mat_crimson, mat_gold)
+	_build_iron_lantern(parent, "GateLanternWest", Vector3(-4.2, 0.0, 16.0), mat_iron, mat_glow, lantern_lights)
+	_build_iron_lantern(parent, "GateLanternEast", Vector3(4.2, 0.0, 16.0), mat_iron, mat_glow, lantern_lights)
 
 
 static func _build_hedge_row(parent: Node3D, center: Vector3, length_x: float, mat_leaf: Material) -> void:
 	_add_visual_box(parent, "HedgeRow", center + Vector3(0.0, 0.55, 0.0), Vector3(length_x, 1.1, 1.1), mat_leaf)
-
-
-static func _build_scenic_backdrop(
-	parent: Node3D,
-	mat_cream: Material,
-	mat_peach: Material,
-	mat_terra: Material,
-	mat_slate: Material,
-	mat_stone: Material,
-	mat_leaf_a: Material,
-	mat_leaf_b: Material
-) -> void:
-	var backdrop: Node3D = Node3D.new()
-	backdrop.name = "CapitalCityBackdrop"
-	parent.add_child(backdrop)
-
-	# Distant rooftops & spires beyond -Z and -X playable bounds
-	var roof_specs: Array[Dictionary] = [
-		{"pos": Vector3(-16.0, 0.0, -27.5), "size": Vector3(8.0, 6.5, 6.0), "wall": mat_cream, "roof": mat_terra},
-		{"pos": Vector3(-4.0, 0.0, -29.0), "size": Vector3(9.5, 7.8, 6.5), "wall": mat_peach, "roof": mat_slate},
-		{"pos": Vector3(9.0, 0.0, -28.0), "size": Vector3(8.5, 6.8, 6.0), "wall": mat_cream, "roof": mat_terra},
-		{"pos": Vector3(22.0, 1.4, -27.5), "size": Vector3(7.5, 6.0, 5.5), "wall": mat_peach, "roof": mat_slate},
-		{"pos": Vector3(-28.0, 0.0, -14.0), "size": Vector3(6.5, 6.2, 8.0), "wall": mat_stone, "roof": mat_terra},
-		{"pos": Vector3(-28.5, 0.0, -1.0), "size": Vector3(6.5, 5.5, 8.0), "wall": mat_cream, "roof": mat_slate},
-	]
-	for i: int in range(roof_specs.size()):
-		var spec: Dictionary = roof_specs[i]
-		var pos: Vector3 = spec["pos"] as Vector3
-		var sz: Vector3 = spec["size"] as Vector3
-		_add_visual_box(backdrop, "DistantWall_%d" % i, pos + Vector3(0.0, sz.y * 0.5, 0.0), sz, spec["wall"] as Material)
-		var r_mesh: ArrayMesh = MeshFactory.create_prism_roof(sz.x + 0.8, sz.y * 0.45, sz.z + 0.8)
-		var r_mi: MeshInstance3D = MeshFactory.make_mesh_instance(r_mesh, spec["roof"] as Material, "DistantRoof_%d" % i)
-		r_mi.position = pos + Vector3(0.0, sz.y, 0.0)
-		backdrop.add_child(r_mi)
-
-	# Distant cypress & oak trees along hillside
-	var hill: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_box(Vector3(80.0, 4.0, 14.0)), mat_leaf_a, "DistantHillside")
-	hill.position = Vector3(-4.0, 0.5, -36.0)
-	backdrop.add_child(hill)
-
-	for i: int in range(8):
-		var tx: float = -26.0 + float(i) * 7.5
-		var mat_t: Material = mat_leaf_a if i % 2 == 0 else mat_leaf_b
-		var crown: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cone(1.6, 4.8, 7), mat_t, "DistantCypress_%d" % i)
-		crown.position = Vector3(tx, 4.5, -24.0 - float(i % 2) * 3.0)
-		backdrop.add_child(crown)

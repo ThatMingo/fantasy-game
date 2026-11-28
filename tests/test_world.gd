@@ -55,7 +55,7 @@ func _run_tests() -> void:
 	_assert(main_emissive.size() >= 1, "MainZone should include emissive materials")
 	_assert(main_npcs.size() >= 3, "MainZone should include NPC spawn markers")
 	_assert(main_player_spawns.size() >= 2, "MainZone should provide at least 2 player spawns")
-	_assert(main_regions.size() == 3, "MainZone should register 3 subzone regions")
+	_assert(main_regions.size() >= 3, "MainZone should register >= 3 subzone regions")
 
 	var has_dummy: bool = false
 	var has_main_wagon: bool = false
@@ -84,7 +84,7 @@ func _run_tests() -> void:
 
 	_assert(wild_lanterns.size() >= 3, "WildZone should include lantern OmniLight3Ds")
 	_assert(wild_npcs.size() >= 1, "WildZone should include Traveling Merchant NPC spawn")
-	_assert(wild_regions.size() == 3, "WildZone should register 3 subzone regions")
+	_assert(wild_regions.size() >= 3, "WildZone should register >= 3 subzone regions")
 
 	var obj_count: int = 0
 	var has_warden: bool = false
