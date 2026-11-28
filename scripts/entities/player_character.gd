@@ -126,11 +126,9 @@ func _ensure_collider() -> void:
 func _physics_process(delta: float) -> void:
 	if not auto_read_input:
 		return
-	var frame: PlayerInputFrame = InputRouter.get_input_frame(player_id)
-	if frame.pause_just_pressed:
-		WorldState.set_paused(not WorldState.is_paused, player_id)
 	if WorldState.is_paused:
 		return
+	var frame: PlayerInputFrame = InputRouter.get_input_frame(player_id)
 	apply_input_frame(frame, delta)
 
 
@@ -503,14 +501,11 @@ func apply_damage_result(result: CombatTypes.DamageResult, _packet: CombatTypes.
 				EventBus.party_wiped.emit(WorldState.get_respawn_position())
 
 
-func apply_heal(amount: float, source_player_id: int = -1) -> void:
+func apply_heal(amount: float, _source_player_id: int = -1) -> void:
 	if profile == null or amount <= 0.0 or is_downed():
 		return
 	var max_hp: float = profile.get_effective_max_hp()
-	var before: float = profile.hp
 	profile.hp = minf(max_hp, profile.hp + amount)
-	var gained: float = profile.hp - before
-	EventBus.healing_applied.emit(actor_id, gained if gained > 0.0 else amount, source_player_id, global_position + Vector3(0.0, 1.1, 0.0))
 
 
 func apply_stagger(duration: float) -> void:

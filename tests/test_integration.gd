@@ -218,6 +218,37 @@ func _run_tests() -> void:
 	_assert(int(p0_prof.get("gold")) == 77 and int(p0_prof.get("xp")) == 45, "P0 retains all Gold and XP")
 	_assert(int(p1_prof.get("gold")) == 63 and int(p1_prof.get("xp")) == 30, "P1 retains all Gold and XP")
 
+	# 9. Pause & Unpause round-trip via InputRouter + single healing_applied check
+	var pause_on: PlayerInputFrame = PlayerInputFrame.new()
+	pause_on.player_id = 0
+	pause_on.pause_just_pressed = true
+	input_router.call("inject_input_frame", 0, pause_on)
+	await physics_frame
+	_assert(bool(world_state.get("is_paused")) and paused, "Pressing pause pauses WorldState and SceneTree")
+
+	input_router.call("clear_injected_frames")
+	await physics_frame
+
+	var pause_off: PlayerInputFrame = PlayerInputFrame.new()
+	pause_off.player_id = 0
+	pause_off.pause_just_pressed = true
+	input_router.call("inject_input_frame", 0, pause_off)
+	await physics_frame
+	_assert(not bool(world_state.get("is_paused")) and not paused, "Pressing pause again unpauses WorldState and SceneTree")
+	input_router.call("clear_injected_frames")
+
+	var heal_events: Array[int] = [0]
+	var heal_cb: Callable = func(_tid: int, _amt: float, _src: int, _pos: Vector3) -> void:
+		heal_events[0] += 1
+	event_bus.connect("healing_applied", heal_cb)
+	p0.global_position = Vector3(-10.0, 0.2, -2.0)
+	p1.global_position = Vector3(10.0, 0.2, -2.0)
+	p1_prof.set("hp", 50.0)
+	p1_prof.set("mana", float(p1_prof.call("get_effective_max_mana")))
+	r1.call("trigger_ability", 1, p1.global_position, Vector3(0.0, 0.0, 1.0))
+	event_bus.disconnect("healing_applied", heal_cb)
+	_assert(heal_events[0] == 1, "Single-target Mending Bloom emits EventBus.healing_applied exactly once")
+
 	# Clean up
 	event_bus.disconnect("damage_dealt", _on_damage_dealt)
 	main_node.queue_free()

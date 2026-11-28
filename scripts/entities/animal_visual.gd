@@ -1001,7 +1001,7 @@ func _build_ground_ring(color: Color) -> void:
 		torus,
 		_ring_material,
 		"AccentGroundRing",
-		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	)
 	ground_ring.position = Vector3(0.0, 0.03, 0.0)
 	ground_ring.scale = Vector3(1.0, 0.2, 1.0)
@@ -1026,7 +1026,7 @@ func _build_telegraph_ring() -> void:
 		torus,
 		_telegraph_material,
 		"TelegraphRing",
-		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	)
 	telegraph_ring.position = Vector3(0.0, 0.05, 0.0)
 	telegraph_ring.scale = Vector3(1.0, 0.25, 1.0)

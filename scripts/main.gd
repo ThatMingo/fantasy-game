@@ -324,13 +324,14 @@ func _disconnect_global_events() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	for p: PlayerCharacter in player_nodes:
+		if is_instance_valid(p) and p.profile != null and p.profile.is_local:
+			var frame: PlayerInputFrame = InputRouter.get_input_frame(p.player_id)
+			if frame.pause_just_pressed:
+				WorldState.set_paused(not WorldState.is_paused, p.player_id)
+				break
+
 	if WorldState.is_paused:
-		for p: PlayerCharacter in player_nodes:
-			if is_instance_valid(p) and p.profile != null and p.profile.is_local:
-				var frame: PlayerInputFrame = InputRouter.get_input_frame(p.player_id)
-				if frame.pause_just_pressed:
-					WorldState.set_paused(false, p.player_id)
-					break
 		return
 
 	for p: PlayerCharacter in player_nodes:

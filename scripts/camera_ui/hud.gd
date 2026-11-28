@@ -893,12 +893,8 @@ func _on_synergy_triggered(synergy: CombatTypes.SynergyDef, _player_ids: Array[i
 		_damage_layer.add_child(popup)
 
 
-func _on_player_zone_changed(_player_id: int, zone_id: Terms.ZoneId, subzone_id: Terms.SubzoneId) -> void:
+func _on_player_zone_changed(_player_id: int, _zone_id: Terms.ZoneId, _subzone_id: Terms.SubzoneId) -> void:
 	_update_zone_header()
-	var z_name: String = Terms.zone_name(zone_id)
-	var sz_name: String = Terms.subzone_name(subzone_id)
-	var title: String = sz_name if not sz_name.is_empty() else z_name
-	show_notification("Discovered: " + title, z_name, COLOR_GOLD)
 
 
 func _on_fast_travel_unlocked(_player_id: int, _point_id: String, point_name: String) -> void:
