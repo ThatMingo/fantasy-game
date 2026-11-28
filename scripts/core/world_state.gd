@@ -128,7 +128,7 @@ func get_respawn_position(progress_order: int = 999) -> Vector3:
 		var point: FastTravelPointDef = fast_travel_points[key]
 		if point.progress_order > progress_order:
 			continue
-		if not unlocked_ids.is_empty() and not unlocked_ids.has(point.id):
+		if not unlocked_ids.has(point.id):
 			continue
 		if point.progress_order >= best_order:
 			best_order = point.progress_order

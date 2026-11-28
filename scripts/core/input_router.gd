@@ -49,7 +49,7 @@ func _input(event: InputEvent) -> void:
 			_right_shift_held = key_ev.pressed
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_poll_global_shortcuts()
 	for profile: CoopSession.PlayerProfile in CoopSession.get_local_players():
 		var pid: int = profile.player_id

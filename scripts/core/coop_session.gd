@@ -232,6 +232,7 @@ func reset_default_couch_session() -> void:
 	clover.discovered_subzones = [Terms.SubzoneId.SUNLIT_PLAZA]
 	clover.discovered_fast_travel = ["main_zone_gate"]
 	players.append(clover)
+	revive_all_players()
 
 
 func can_join_party(zone: Terms.ZoneId) -> bool:

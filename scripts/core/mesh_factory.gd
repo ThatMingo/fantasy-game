@@ -154,13 +154,14 @@ static func create_prism_roof(width: float, height: float, depth: float) -> Arra
 
 
 static func _add_flat_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	# Godot 4 uses CW front-face winding; (b - a) x (c - a) gives outward normal for a, c, b order.
 	var normal: Vector3 = (b - a).cross(c - a).normalized()
 	st.set_normal(normal)
 	st.add_vertex(a)
 	st.set_normal(normal)
-	st.add_vertex(b)
-	st.set_normal(normal)
 	st.add_vertex(c)
+	st.set_normal(normal)
+	st.add_vertex(b)
 
 
 static func make_mesh_instance(
