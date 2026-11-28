@@ -41,11 +41,11 @@ Status legend:
 | Player abilities — Ability Library and Equipped Abilities | done | `AbilityRollSystem`, `PassiveAbilityEngine`, and `AbilityRollUI` manage permanent `ability_library`, 2 Active + 3 Passive slots, Main-Zone-only loadout edits, and one-time in-Zone New-Ability Swap (`confirm_zone_swap`). |
 | Player abilities — Ability Rolls and upgrades | done | `AbilityRollSystem` + `AbilityRollUI` provide non-intrusive 3-option Ability Rolls (`ability_roll_ready` never auto-opens), `Reroll Token` rerolls, linear Ability Levels (`3–5`), and `Final Form` enhancements. |
 | Player abilities — Ability Synergies | done | `AbilityRunner` executes all 10 Active Abilities + 10 Passives, Solo Synergies (`Ember Cyclone`, `Seismic Cinder`), Cooperative Synergies (`Blazing Tempest`, `Rime Squall`, `Storm Surge`), and Weapon + Ability elemental interactions. |
-| Gear, loot, and crafting | partial | `GearRarity` and 1–6 upgrade baselines exist in `Terms`; `Drop Item` works; missing armor/accessory slots, Equipment Passive Effects, gear upgrading, selling, and scrapping. |
-| Gear, loot, and crafting — Loot frequency and special rarities | partial | Chests and enemy bounties award Gold/XP/gear; missing rarity-weighted loot tables and Legendary/Godlike gear items. |
+| Gear, loot, and crafting | partial | `GearItem`, `InventoryManager`, `MerchantSystem`, and `InventoryShopUI` implement 6 `GearRarity` tiers (`1–6` upgrade levels; `Godlike` always `6`), 100% upgrade success, single `Equipment Passive Effect` per item, cosmetic accessories, Scrap, Sell, and Drop Item; Crafting workshops remain for Step (e). |
+| Gear, loot, and crafting — Loot frequency and special rarities | done | `LootTable` implements occasional enemy drops (~18%), chest/boss reward priority, and vastly stronger `Godlike` equipment superseding `Legendary`. |
 | Gear, loot, and crafting — Crafting | missing | No recipe discovery, learned recipes, blacksmith/tailor workshops, or crafting UI. |
-| Economy and Gold | partial | Gold currency, chest/enemy rewards, and merchant potion refills work; missing full gear, upgrade, crafting, and housing economy. |
-| Inventory, storage, and saving | partial | `inventory` and `materials_inventory` exist on `PlayerProfile`; missing Inventory UI, capacity limits, Personal Storage, 10-slot shared Bank, 5 character slots, and disk save/load. |
+| Economy and Gold | partial | `MerchantSystem` handles Gold buying/selling/upgrading, materials, Reroll Tokens, and tiered potion refills (`8g` Main Zone, `10g` Fast Travel, `22g` Wild); crafting & housing purchases remain for Steps (e)/(f). |
+| Inventory, storage, and saving | done | `InventoryManager`, `SaveManager`, and `InventoryShopUI` implement expandable Regular Inventory, unlimited `materials_inventory`, 5 separate character slots (`0..4`), Main-Zone-only 10-slot shared `Bank`, shared `unlocked_species`/`stitching_catalog`, auto-save, and safe-zone manual save. |
 | Training Grounds | partial | Canal Terrace includes physical Training Grounds and `training_dummy` (`Interactable`); missing DPS/crit feedback panel, practice enemies, and risk-free health restoration. |
 
 ---
