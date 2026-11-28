@@ -1,7 +1,9 @@
 class_name AbilityRunner
 extends Node
 ## Manages Active Ability cooldowns, Weapon-Ability Compatibility, resource costs,
-## Ability execution, Solo Ability Synergies, and Cooperative Ability Synergies.
+## Ability execution across all 10 Active Abilities (with linear Ability Level
+## scaling and Final Form enhancements), Passive Ability integration,
+## Solo & Cooperative Ability Synergies, and Weapon + Ability elemental interactions.
 
 signal ability_cast(player_id: int, ability_id: String, slot_idx: int)
 signal ability_failed(player_id: int, ability_id: String, reason: String)
@@ -144,13 +146,14 @@ func trigger_ability(
 
 	profile.set("mana", maxf(0.0, float(profile.get("mana")) - ability.mana_cost))
 	profile.set("stamina", maxf(0.0, float(profile.get("stamina")) - ability.stamina_cost))
+	_apply_overflowing_font_cdr(profile, ability.id)
 	_cooldowns[ability.id] = ability.cooldown
 
 	var cast_origin: Vector3 = _resolve_origin(origin)
 	var cast_facing: Vector3 = _resolve_facing(facing)
 	_execute_ability(ability, profile, cast_origin, cast_facing)
 	ability_cast.emit(player_id, ability.id, slot_idx)
-	_register_and_check_coop_synergy(ability.id, cast_origin)
+	_register_and_check_coop_synergy(ability, cast_origin)
 	return true
 
 
@@ -202,8 +205,80 @@ func trigger_synergy(
 
 	var cast_origin: Vector3 = _resolve_origin(origin)
 	var cast_facing: Vector3 = _resolve_facing(facing)
-	_execute_synergy_burst(synergy, [player_id], cast_origin, cast_facing)
+	var level_mult: float = 0.5 * (
+		AbilityRollSystem.get_ability_power_multiplier(profile, ab_a_id)
+		+ AbilityRollSystem.get_ability_power_multiplier(profile, ab_b_id)
+	)
+	_execute_synergy_burst(synergy, [player_id], cast_origin, cast_facing, level_mult)
 	return true
+
+
+func check_weapon_elemental_interaction(
+	weapon_id: String,
+	hit_position: Vector3,
+	attacker_id_override: int = -1
+) -> CombatTypes.ElementalReactionDef:
+	_prune_expired_fields()
+	var weapon: CombatTypes.WeaponDef = CombatTypes.get_weapon(weapon_id)
+	if weapon == null or weapon.damage_type == Terms.DamageType.PHYSICAL:
+		return null
+
+	var matched_idx: int = -1
+	var matched_reaction: CombatTypes.ElementalReactionDef = null
+	for i: int in range(_recent_ability_fields.size()):
+		var entry: Dictionary = _recent_ability_fields[i]
+		if bool(entry.get("weapon_reacted", false)):
+			continue
+		var field_pos: Vector3 = entry.get("position", Vector3.ZERO) as Vector3
+		var field_radius: float = maxf(COOP_SYNERGY_RADIUS_M, float(entry.get("radius", COOP_SYNERGY_RADIUS_M)))
+		if hit_position.distance_to(field_pos) > field_radius:
+			continue
+		var field_elem: Terms.DamageType = int(entry.get("damage_type", int(Terms.DamageType.PHYSICAL))) as Terms.DamageType
+		if field_elem == Terms.DamageType.PHYSICAL:
+			continue
+		var reaction: CombatTypes.ElementalReactionDef = CombatTypes.find_elemental_reaction(weapon.damage_type, field_elem)
+		if reaction != null:
+			matched_idx = i
+			matched_reaction = reaction
+			break
+
+	if matched_reaction == null or matched_idx < 0:
+		return null
+
+	_recent_ability_fields[matched_idx]["weapon_reacted"] = true
+
+	var profile: Variant = _get_profile()
+	var attacker_stats: Dictionary = _build_stats(profile)
+	var src_pid: int = attacker_id_override if attacker_id_override >= 0 else player_id
+
+	var pkt: CombatTypes.DamagePacket = CombatTypes.DamagePacket.new()
+	pkt.attacker_id = src_pid
+	pkt.attacker_team = Terms.Team.PLAYERS
+	pkt.combat_category = weapon.combat_category
+	pkt.damage_type = matched_reaction.damage_type
+	pkt.base_amount = matched_reaction.bonus_damage
+	pkt.crit_chance = CombatResolver.compute_crit_chance(pkt, attacker_stats)
+	pkt.crit_multiplier = CombatResolver.compute_crit_multiplier(pkt, attacker_stats)
+	pkt.source_ability_id = matched_reaction.id
+	pkt.hit_position = hit_position
+	if matched_reaction.applies_status:
+		pkt.status_effects.append(
+			CombatTypes.StatusInstance.new(
+				matched_reaction.status_type,
+				matched_reaction.status_duration,
+				matched_reaction.status_magnitude,
+				src_pid
+			)
+		)
+
+	_apply_aoe_damage(hit_position, matched_reaction.radius, pkt, attacker_stats)
+	CombatVFX.spawn_hit_spark(_get_vfx_parent(), hit_position + Vector3(0.0, 0.6, 0.0), matched_reaction.accent_color, true)
+
+	var event_bus: Node = _get_autoload("EventBus")
+	if event_bus != null:
+		event_bus.emit_signal("elemental_reaction_triggered", matched_reaction, hit_position, src_pid)
+		event_bus.emit_signal("sfx_requested", "synergy", hit_position)
+	return matched_reaction
 
 
 func _execute_ability(
@@ -215,23 +290,36 @@ func _execute_ability(
 	var attacker_stats: Dictionary = _build_stats(profile)
 	var vfx_parent: Node = _get_vfx_parent()
 	var event_bus: Node = _get_autoload("EventBus")
+	var is_final: bool = AbilityRollSystem.is_final_form(profile, ability.id)
 
 	match ability.id:
 		"flame_arc":
-			CombatVFX.spawn_fire_wave(vfx_parent, origin, facing, ability.radius)
+			var eff_radius: float = ability.radius * (1.25 if is_final else 1.0)
+			CombatVFX.spawn_fire_wave(vfx_parent, origin, facing, eff_radius)
 			if event_bus != null:
 				event_bus.emit_signal("sfx_requested", "sword_swing", origin)
 			var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
-			_apply_aoe_damage(origin, ability.radius, packet, attacker_stats, facing, 0.05)
+			_apply_aoe_damage(origin, eff_radius, packet, attacker_stats, facing, 0.05)
+			if is_final:
+				var scorch_pkt: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
+				scorch_pkt.base_amount *= 0.35
+				CombatVFX.spawn_fire_wave(vfx_parent, origin + facing * 0.6, facing, eff_radius * 0.9)
+				_apply_aoe_damage(origin, eff_radius, scorch_pkt, attacker_stats, facing, 0.05)
 
 		"whirl_dash":
-			CombatVFX.spawn_wind_vortex(vfx_parent, origin, ability.radius)
+			var eff_radius: float = ability.radius * (1.3 if is_final else 1.0)
+			CombatVFX.spawn_wind_vortex(vfx_parent, origin, eff_radius)
 			if event_bus != null:
 				event_bus.emit_signal("sfx_requested", "dodge", origin)
 			if owner_actor != null and owner_actor.has_method("apply_knockback"):
 				owner_actor.call("apply_knockback", facing * 9.5)
 			var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
-			_apply_aoe_damage(origin, ability.radius, packet, attacker_stats)
+			if is_final:
+				packet.status_effects.append(
+					CombatTypes.StatusInstance.new(Terms.StatusEffectType.SLOW, 2.5, 0.35, player_id)
+				)
+				_pull_enemies_inward(origin, eff_radius, 5.5)
+			_apply_aoe_damage(origin, eff_radius, packet, attacker_stats)
 
 		"gale_gust":
 			CombatVFX.spawn_wind_vortex(vfx_parent, origin + facing * 0.8, 1.8)
@@ -241,31 +329,212 @@ func _execute_ability(
 			packet.status_effects.append(
 				CombatTypes.StatusInstance.new(Terms.StatusEffectType.SLOW, 2.5, 0.45, player_id)
 			)
-			_spawn_projectile("wind_bolt", origin + Vector3(0.0, 0.85, 0.0) + facing * 0.8, facing, 14.0, packet, attacker_stats, ability.range_distance)
+			var pierce: int = 2 if is_final else 0
+			_spawn_projectile("wind_bolt", origin + Vector3(0.0, 0.85, 0.0) + facing * 0.8, facing, 14.0, packet, attacker_stats, ability.range_distance, pierce)
+			if is_final:
+				for angle_offset: float in [-0.24, 0.24]:
+					var side_dir: Vector3 = facing.rotated(Vector3.UP, angle_offset)
+					var side_pkt: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
+					side_pkt.base_amount *= 0.65
+					side_pkt.status_effects.append(
+						CombatTypes.StatusInstance.new(Terms.StatusEffectType.SLOW, 2.5, 0.45, player_id)
+					)
+					_spawn_projectile("wind_bolt", origin + Vector3(0.0, 0.85, 0.0) + side_dir * 0.8, side_dir, 14.0, side_pkt, attacker_stats, ability.range_distance, 1)
 
 		"frost_lance":
 			if event_bus != null:
 				event_bus.emit_signal("sfx_requested", "sword_swing", origin)
 			var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
 			if ability.applies_status:
+				var slow_mag: float = 0.50 if is_final else ability.status_magnitude
+				packet.status_effects.append(
+					CombatTypes.StatusInstance.new(ability.status_type, ability.status_duration, slow_mag, player_id)
+				)
+			var pierce: int = 3 if is_final else 0
+			_spawn_projectile("frost_lance", origin + Vector3(0.0, 0.85, 0.0) + facing * 0.8, facing, 16.0, packet, attacker_stats, ability.range_distance, pierce)
+			if is_final:
+				CombatVFX.spawn_hit_spark(vfx_parent, origin + facing * 1.4 + Vector3(0.0, 0.6, 0.0), ability.accent_color, true)
+
+		"mending_bloom":
+			var eff_radius: float = ability.radius * (1.35 if is_final else 1.0)
+			CombatVFX.spawn_healing_bloom(vfx_parent, origin, eff_radius)
+			if event_bus != null:
+				event_bus.emit_signal("sfx_requested", "potion", origin)
+			_apply_mending_bloom(ability, profile, origin, eff_radius, is_final)
+
+		"stone_slam":
+			var eff_radius: float = ability.radius * (1.35 if is_final else 1.0)
+			CombatVFX.spawn_slash_arc(vfx_parent, origin, facing, ability.accent_color, eff_radius)
+			if event_bus != null:
+				event_bus.emit_signal("sfx_requested", "sword_swing", origin)
+				event_bus.emit_signal("camera_shake_requested", 0.22 if is_final else 0.14, 0.18)
+			var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
+			if ability.applies_status:
 				packet.status_effects.append(
 					CombatTypes.StatusInstance.new(ability.status_type, ability.status_duration, ability.status_magnitude, player_id)
 				)
-			_spawn_projectile("frost_lance", origin + Vector3(0.0, 0.85, 0.0) + facing * 0.8, facing, 16.0, packet, attacker_stats, ability.range_distance)
+			var hit_actors: Array[Node3D] = _apply_aoe_damage(origin, eff_radius, packet, attacker_stats)
+			if is_final:
+				for hit_actor: Node3D in hit_actors:
+					if hit_actor.has_method("apply_stagger"):
+						hit_actor.call("apply_stagger", 1.1)
 
-		"mending_bloom":
-			CombatVFX.spawn_healing_bloom(vfx_parent, origin, ability.radius)
+		"piercing_volley":
+			if event_bus != null:
+				event_bus.emit_signal("sfx_requested", "sword_swing", origin)
+			var angles: Array[float] = [-0.22, 0.0, 0.22]
+			if is_final:
+				angles = [-0.34, -0.17, 0.0, 0.17, 0.34]
+			var bonus_crit: float = 0.20 if is_final else 0.0
+			for angle_offset: float in angles:
+				var arrow_dir: Vector3 = facing.rotated(Vector3.UP, angle_offset)
+				var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
+				packet.crit_chance = clampf(packet.crit_chance + bonus_crit, 0.0, CombatResolver.MAX_CRIT_CHANCE)
+				_spawn_projectile("arrow", origin + Vector3(0.0, 0.85, 0.0) + arrow_dir * 0.7, arrow_dir, 18.0, packet, attacker_stats, ability.range_distance, 1)
+
+		"spark_bolt":
+			if event_bus != null:
+				event_bus.emit_signal("sfx_requested", "sword_swing", origin)
+			var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
+			_spawn_projectile("spark_bolt", origin + Vector3(0.0, 0.85, 0.0) + facing * 0.8, facing, 19.0, packet, attacker_stats, ability.range_distance, 0)
+			if is_final:
+				_execute_spark_chain_arc(ability, profile, origin, attacker_stats, 3)
+
+		"tidal_wave":
+			var eff_radius: float = ability.radius * (1.35 if is_final else 1.0)
+			CombatVFX.spawn_wind_vortex(vfx_parent, origin + facing * 1.1, eff_radius)
+			CombatVFX.spawn_slash_arc(vfx_parent, origin, facing, ability.accent_color, eff_radius)
 			if event_bus != null:
 				event_bus.emit_signal("sfx_requested", "potion", origin)
-			_apply_mending_bloom(ability, profile, origin)
+			var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
+			var slow_mag: float = 0.45 if is_final else ability.status_magnitude
+			if ability.applies_status:
+				packet.status_effects.append(
+					CombatTypes.StatusInstance.new(ability.status_type, ability.status_duration, slow_mag, player_id)
+				)
+			_apply_aoe_damage(origin, eff_radius, packet, attacker_stats, facing, -0.15, 9.0)
+
+		"shadow_lunge":
+			CombatVFX.spawn_slash_arc(vfx_parent, origin, facing, ability.accent_color, ability.radius * 1.15)
+			if event_bus != null:
+				event_bus.emit_signal("sfx_requested", "dodge", origin)
+			if owner_actor != null and owner_actor.has_method("apply_knockback"):
+				owner_actor.call("apply_knockback", facing * 8.0)
+			var lunge_center: Vector3 = origin + facing * 1.2
+			var eff_radius: float = ability.radius * (1.2 if is_final else 1.0)
+			_apply_shadow_lunge_damage(ability, profile, lunge_center, eff_radius, attacker_stats, is_final)
 
 		_:
 			CombatVFX.spawn_slash_arc(vfx_parent, origin, facing, ability.accent_color, ability.radius)
 			var fallback_pkt: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
 			_apply_aoe_damage(origin, ability.radius, fallback_pkt, attacker_stats)
 
+	_apply_hearthfire_splash_if_active(ability, profile, origin, attacker_stats)
 
-func _register_and_check_coop_synergy(ability_id: String, origin: Vector3) -> void:
+
+func _execute_spark_chain_arc(
+	ability: CombatTypes.AbilityDef,
+	profile: Variant,
+	origin: Vector3,
+	attacker_stats: Dictionary,
+	max_targets: int
+) -> void:
+	var chained: int = 0
+	var vfx_parent: Node = _get_vfx_parent()
+	for hurtbox: Hurtbox in _find_hurtboxes_in_radius(origin, ability.range_distance):
+		if chained >= max_targets:
+			break
+		var target_actor: Node3D = hurtbox.get_owner_actor()
+		if target_actor == null or (owner_actor != null and target_actor == owner_actor):
+			continue
+		if CombatResolver.get_actor_team(target_actor) == Terms.Team.PLAYERS:
+			continue
+		var target_pos: Vector3 = target_actor.global_position if target_actor.is_inside_tree() else target_actor.position
+		var arc_pkt: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, target_pos)
+		arc_pkt.base_amount *= 0.65
+		hurtbox.receive_hit(arc_pkt, attacker_stats, owner_actor)
+		CombatVFX.spawn_hit_spark(vfx_parent, target_pos + Vector3(0.0, 0.85, 0.0), ability.accent_color, true)
+		chained += 1
+
+
+func _apply_shadow_lunge_damage(
+	ability: CombatTypes.AbilityDef,
+	profile: Variant,
+	center: Vector3,
+	radius: float,
+	attacker_stats: Dictionary,
+	is_final: bool
+) -> void:
+	for hurtbox: Hurtbox in _find_hurtboxes_in_radius(center, radius):
+		var target_actor: Node3D = hurtbox.get_owner_actor()
+		if target_actor == null or (owner_actor != null and target_actor == owner_actor):
+			continue
+		var target_pos: Vector3 = target_actor.global_position if target_actor.is_inside_tree() else target_actor.position
+		var pkt: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, target_pos)
+		var poison_mag: float = ability.status_magnitude * (1.5 if is_final else 1.0)
+		if ability.applies_status:
+			pkt.status_effects.append(
+				CombatTypes.StatusInstance.new(ability.status_type, ability.status_duration, poison_mag, player_id)
+			)
+		if is_final:
+			var sc: StatusComponent = _find_status_component(target_actor)
+			if sc != null and sc.has_status(Terms.StatusEffectType.POISON):
+				pkt.crit_chance = 1.0
+		hurtbox.receive_hit(pkt, attacker_stats, owner_actor)
+
+
+func _apply_hearthfire_splash_if_active(
+	ability: CombatTypes.AbilityDef,
+	profile: Variant,
+	origin: Vector3,
+	attacker_stats: Dictionary
+) -> void:
+	if ability.damage_type != Terms.DamageType.FIRE:
+		return
+	var mods: Dictionary = attacker_stats.get("passive_modifiers", {}) as Dictionary
+	var perks: Dictionary = mods.get("perks", {}) as Dictionary
+	if not perks.has("hearthfire_aura"):
+		return
+	var ratio: float = float(perks["hearthfire_aura"])
+	var splash_pkt: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
+	splash_pkt.base_amount *= ratio
+	_apply_aoe_damage(origin, ability.radius * 1.1, splash_pkt, attacker_stats)
+
+
+func _apply_overflowing_font_cdr(profile: Variant, cast_ability_id: String) -> void:
+	if profile == null:
+		return
+	var mods: Dictionary = PassiveAbilityEngine.evaluate_profile(profile)
+	var perks: Dictionary = mods.get("perks", {}) as Dictionary
+	if not perks.has("overflowing_font"):
+		return
+	var cdr: float = float(perks["overflowing_font"])
+	for key: Variant in _cooldowns.keys():
+		var ab_id: String = str(key)
+		if ab_id == cast_ability_id:
+			continue
+		var rem: float = float(_cooldowns[ab_id]) - cdr
+		if rem <= 0.0:
+			_cooldowns.erase(ab_id)
+		else:
+			_cooldowns[ab_id] = rem
+
+
+func _pull_enemies_inward(center: Vector3, radius: float, strength: float) -> void:
+	for hurtbox: Hurtbox in _find_hurtboxes_in_radius(center, radius):
+		var target_actor: Node3D = hurtbox.get_owner_actor()
+		if target_actor == null or (owner_actor != null and target_actor == owner_actor):
+			continue
+		if CombatResolver.get_actor_team(target_actor) == Terms.Team.PLAYERS:
+			continue
+		var target_pos: Vector3 = target_actor.global_position if target_actor.is_inside_tree() else target_actor.position
+		var to_center: Vector3 = center - target_pos
+		to_center.y = 0.0
+		if to_center.length_squared() > 0.01 and target_actor.has_method("apply_knockback"):
+			target_actor.call("apply_knockback", to_center.normalized() * strength)
+
+
+func _register_and_check_coop_synergy(ability: CombatTypes.AbilityDef, origin: Vector3) -> void:
 	_prune_expired_fields()
 	var now: float = _now_seconds()
 
@@ -280,7 +549,7 @@ func _register_and_check_coop_synergy(ability_id: String, origin: Vector3) -> vo
 		if origin.distance_to(other_pos) > COOP_SYNERGY_RADIUS_M:
 			continue
 		var other_ab: String = str(entry.get("ability_id", ""))
-		var syn: CombatTypes.SynergyDef = CombatTypes.find_synergy(other_ab, ability_id, true)
+		var syn: CombatTypes.SynergyDef = CombatTypes.find_synergy(other_ab, ability.id, true)
 		if syn != null:
 			matched_idx = i
 			matched_synergy = syn
@@ -290,17 +559,28 @@ func _register_and_check_coop_synergy(ability_id: String, origin: Vector3) -> vo
 		var partner_entry: Dictionary = _recent_ability_fields[matched_idx]
 		var partner_pid: int = int(partner_entry.get("player_id", -1))
 		var partner_pos: Vector3 = partner_entry.get("position", origin) as Vector3
+		var partner_mult: float = float(partner_entry.get("power_mult", 1.0))
 		_recent_ability_fields.remove_at(matched_idx)
+
+		var profile: Variant = _get_profile()
+		var my_mult: float = AbilityRollSystem.get_ability_power_multiplier(profile, ability.id)
+		var avg_mult: float = 0.5 * (partner_mult + my_mult)
 
 		var center: Vector3 = (origin + partner_pos) * 0.5
 		var participants: Array[int] = [partner_pid, player_id]
-		_execute_synergy_burst(matched_synergy, participants, center, _resolve_facing(Vector3.ZERO))
+		_execute_synergy_burst(matched_synergy, participants, center, _resolve_facing(Vector3.ZERO), avg_mult)
 		return
 
+	var cast_profile: Variant = _get_profile()
+	var cast_mult: float = AbilityRollSystem.get_ability_power_multiplier(cast_profile, ability.id)
 	_recent_ability_fields.append({
-		"ability_id": ability_id,
+		"ability_id": ability.id,
 		"player_id": player_id,
 		"position": origin,
+		"radius": maxf(COOP_SYNERGY_RADIUS_M, ability.radius),
+		"damage_type": int(ability.damage_type),
+		"power_mult": cast_mult,
+		"weapon_reacted": false,
 		"time": now,
 	})
 
@@ -309,17 +589,22 @@ func _execute_synergy_burst(
 	synergy: CombatTypes.SynergyDef,
 	player_ids: Array[int],
 	center: Vector3,
-	facing: Vector3
+	facing: Vector3,
+	level_mult: float = 1.0
 ) -> void:
 	var profile: Variant = _get_profile()
 	var attacker_stats: Dictionary = _build_stats(profile)
+	var mods: Dictionary = attacker_stats.get("passive_modifiers", {}) as Dictionary
+	var dmg_scale: float = level_mult * (1.0 + float(mods.get("bonus_damage_pct", 0.0)))
+	if synergy.is_cooperative:
+		dmg_scale *= (1.0 + float(mods.get("bonus_coop_synergy_pct", 0.0)))
 
 	var pkt: CombatTypes.DamagePacket = CombatTypes.DamagePacket.new()
 	pkt.attacker_id = player_id
 	pkt.attacker_team = Terms.Team.PLAYERS
 	pkt.combat_category = synergy.combat_category
 	pkt.damage_type = synergy.damage_type
-	pkt.base_amount = synergy.bonus_damage
+	pkt.base_amount = synergy.bonus_damage * dmg_scale
 	pkt.crit_chance = CombatResolver.compute_crit_chance(pkt, attacker_stats)
 	pkt.crit_multiplier = CombatResolver.compute_crit_multiplier(pkt, attacker_stats)
 	pkt.source_ability_id = synergy.id
@@ -329,10 +614,23 @@ func _execute_synergy_burst(
 		pkt.status_effects.append(
 			CombatTypes.StatusInstance.new(Terms.StatusEffectType.SLOW, 3.5, 0.45, player_id)
 		)
+	elif synergy.id == "seismic_cinder":
+		pkt.status_effects.append(
+			CombatTypes.StatusInstance.new(Terms.StatusEffectType.SLOW, 3.0, 0.35, player_id)
+		)
+	elif synergy.id == "storm_surge":
+		pkt.status_effects.append(
+			CombatTypes.StatusInstance.new(Terms.StatusEffectType.CONFUSION, 2.0, 1.0, player_id)
+		)
 	elif synergy.id == "ember_cyclone" and owner_actor != null and owner_actor.has_method("apply_knockback"):
 		owner_actor.call("apply_knockback", facing * 6.0)
 
-	_apply_aoe_damage(center, synergy.radius, pkt, attacker_stats)
+	var hit_actors: Array[Node3D] = _apply_aoe_damage(center, synergy.radius, pkt, attacker_stats)
+	if synergy.id == "seismic_cinder":
+		for hit_actor: Node3D in hit_actors:
+			if hit_actor.has_method("apply_stagger"):
+				hit_actor.call("apply_stagger", 0.9)
+
 	CombatVFX.spawn_synergy_burst(_get_vfx_parent(), center, synergy.id, synergy.radius)
 
 	var event_bus: Node = _get_autoload("EventBus")
@@ -347,14 +645,21 @@ func _execute_synergy_burst(
 func _apply_mending_bloom(
 	ability: CombatTypes.AbilityDef,
 	profile: Variant,
-	origin: Vector3
+	origin: Vector3,
+	eff_radius: float = -1.0,
+	is_final: bool = false
 ) -> void:
+	var use_radius: float = eff_radius if eff_radius > 0.0 else ability.radius
+	var power_mult: float = AbilityRollSystem.get_ability_power_multiplier(profile, ability.id)
 	var water_bonus: float = float(profile.call("get_attribute", "water")) if profile != null else 0.0
-	var heal_amount: float = ability.base_power + water_bonus
+	var heal_amount: float = ability.base_power * power_mult + water_bonus
+	if is_final:
+		heal_amount *= 1.15
+	var hot_mag: float = ability.status_magnitude * power_mult * (1.5 if is_final else 1.0)
 	var healed_actor_ids: Array[int] = []
 	var event_bus: Node = _get_autoload("EventBus")
 
-	for hurtbox: Hurtbox in _find_hurtboxes_in_radius(origin, ability.radius):
+	for hurtbox: Hurtbox in _find_hurtboxes_in_radius(origin, use_radius):
 		var target_actor: Node3D = hurtbox.get_owner_actor()
 		if target_actor == null:
 			continue
@@ -375,7 +680,7 @@ func _apply_mending_bloom(
 			var sc: StatusComponent = _find_status_component(target_actor)
 			if sc != null:
 				sc.apply_status(
-					CombatTypes.StatusInstance.new(ability.status_type, ability.status_duration, ability.status_magnitude, player_id)
+					CombatTypes.StatusInstance.new(ability.status_type, ability.status_duration, hot_mag, player_id)
 				)
 
 	# Ensure caster gets healed even if they are not inside a Hurtbox tree query
@@ -390,7 +695,7 @@ func _apply_mending_bloom(
 				var self_sc: StatusComponent = _find_status_component(owner_actor)
 				if self_sc != null:
 					self_sc.apply_status(
-						CombatTypes.StatusInstance.new(ability.status_type, ability.status_duration, ability.status_magnitude, player_id)
+						CombatTypes.StatusInstance.new(ability.status_type, ability.status_duration, hot_mag, player_id)
 					)
 
 
@@ -400,8 +705,10 @@ func _apply_aoe_damage(
 	base_packet: CombatTypes.DamagePacket,
 	attacker_stats: Dictionary,
 	cone_facing: Vector3 = Vector3.ZERO,
-	min_dot: float = -2.0
-) -> void:
+	min_dot: float = -2.0,
+	knockback_speed: float = 6.0
+) -> Array[Node3D]:
+	var hit_actors: Array[Node3D] = []
 	for hurtbox: Hurtbox in _find_hurtboxes_in_radius(center, radius):
 		var target_actor: Node3D = hurtbox.get_owner_actor()
 		if target_actor == null:
@@ -430,9 +737,11 @@ func _apply_aoe_damage(
 		pkt.source_ability_id = base_packet.source_ability_id
 		pkt.hit_position = target_pos + Vector3(0.0, 0.85, 0.0)
 		if offset.length_squared() > 0.001:
-			pkt.knockback = offset.normalized() * 6.0
+			pkt.knockback = offset.normalized() * knockback_speed
 
 		hurtbox.receive_hit(pkt, attacker_stats, owner_actor)
+		hit_actors.append(target_actor)
+	return hit_actors
 
 
 func _find_hurtboxes_in_radius(center: Vector3, radius: float) -> Array[Hurtbox]:
@@ -466,24 +775,29 @@ func _spawn_projectile(
 	speed: float,
 	packet: CombatTypes.DamagePacket,
 	attacker_stats: Dictionary,
-	max_dist: float
+	max_dist: float,
+	pierce_count: int = 0
 ) -> CombatProjectile:
 	var proj: CombatProjectile = CombatProjectile.new()
 	var parent_node: Node = _get_vfx_parent()
 	if parent_node != null and is_instance_valid(parent_node):
 		parent_node.add_child(proj)
-	proj.setup(style, origin, facing, speed, packet, attacker_stats, owner_actor, max_dist)
+	proj.setup(style, origin, facing, speed, packet, attacker_stats, owner_actor, max_dist, pierce_count)
 	return proj
 
 
 func _make_ability_packet(ability: CombatTypes.AbilityDef, profile: Variant, origin: Vector3) -> CombatTypes.DamagePacket:
 	var stats: Dictionary = _build_stats(profile)
+	var level_mult: float = AbilityRollSystem.get_ability_power_multiplier(profile, ability.id)
+	var mods: Dictionary = stats.get("passive_modifiers", {}) as Dictionary
+	var passive_dmg_mult: float = 1.0 + float(mods.get("bonus_damage_pct", 0.0))
+
 	var pkt: CombatTypes.DamagePacket = CombatTypes.DamagePacket.new()
 	pkt.attacker_id = player_id
 	pkt.attacker_team = Terms.Team.PLAYERS
 	pkt.combat_category = ability.combat_category
 	pkt.damage_type = ability.damage_type
-	pkt.base_amount = ability.base_power
+	pkt.base_amount = ability.base_power * level_mult * passive_dmg_mult
 	pkt.crit_chance = CombatResolver.compute_crit_chance(pkt, stats)
 	pkt.crit_multiplier = CombatResolver.compute_crit_multiplier(pkt, stats)
 	pkt.source_ability_id = ability.id
@@ -492,11 +806,48 @@ func _make_ability_packet(ability: CombatTypes.AbilityDef, profile: Variant, ori
 
 
 func _build_stats(profile: Variant) -> Dictionary:
+	var base_stats: Dictionary = {}
 	if owner_actor != null and owner_actor.has_method("get_combat_stats"):
-		return CombatResolver.get_actor_stats(owner_actor)
-	if profile != null:
-		return { "attributes": profile.get("attributes") }
-	return {}
+		base_stats = CombatResolver.get_actor_stats(owner_actor)
+	elif profile != null:
+		base_stats = { "attributes": profile.get("attributes") }
+
+	if profile == null:
+		return base_stats
+	var passive_ids: Array = profile.get("passive_ability_ids") as Array
+	if passive_ids == null or passive_ids.is_empty():
+		return base_stats
+
+	var mods: Dictionary = PassiveAbilityEngine.evaluate_profile(profile)
+	var merged: Dictionary = base_stats.duplicate(true)
+	var raw_attrs: Dictionary = merged.get("attributes", {}) as Dictionary
+	var attrs: Dictionary = raw_attrs.duplicate(true)
+	var elem: Dictionary = mods.get("elemental_bonuses", {}) as Dictionary
+	for elem_key: Variant in elem.keys():
+		var bonus_val: float = float(elem[elem_key])
+		if bonus_val != 0.0:
+			attrs[str(elem_key)] = float(attrs.get(str(elem_key), 0.0)) + bonus_val
+	merged["attributes"] = attrs
+
+	if float(mods.get("bonus_defense", 0.0)) > 0.0:
+		var base_def: float = float(merged.get("defense", CombatResolver.get_attribute_value(base_stats, "defense")))
+		merged["defense"] = base_def + float(mods["bonus_defense"])
+	if float(mods.get("bonus_evasion", 0.0)) > 0.0:
+		var base_eva: float = float(merged.get("evasion", CombatResolver.get_attribute_value(base_stats, "evasion") * 0.03))
+		if base_eva >= 1.0:
+			base_eva *= 0.03
+		merged["evasion"] = base_eva + float(mods["bonus_evasion"])
+	if float(mods.get("bonus_crit_chance", 0.0)) > 0.0:
+		var base_cc: float = float(merged.get("crit_chance", 0.05 + CombatResolver.get_attribute_value(base_stats, "critical_chance") * 0.03))
+		if base_cc >= 1.0:
+			base_cc = 0.05 + base_cc * 0.03
+		merged["crit_chance"] = base_cc + float(mods["bonus_crit_chance"])
+	if float(mods.get("bonus_crit_damage", 0.0)) > 0.0:
+		var base_cd: float = float(merged.get("crit_damage", CombatResolver.get_attribute_value(base_stats, "critical_damage") * 0.15))
+		merged["crit_damage"] = base_cd + float(mods["bonus_crit_damage"])
+
+	merged["passive_modifiers"] = mods
+	return merged
 
 
 func _resolve_origin(origin: Vector3) -> Vector3:
