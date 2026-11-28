@@ -1,0 +1,230 @@
+class_name CombatResolver
+extends RefCounted
+## Pure, deterministic combat math and actor-contract helpers.
+## Depends only on scripts/core/* (no entity/world/UI imports).
+
+const MAX_EVASION_CHANCE: float = 0.45
+const MAX_CRIT_CHANCE: float = 0.85
+const BASE_CRIT_MULTIPLIER: float = 2.0
+const BLOCK_DAMAGE_MULTIPLIER: float = 0.35 # 65% damage reduction
+const BLOCK_KNOCKBACK_MULTIPLIER: float = 0.5
+
+
+static func damage_type_to_attribute_key(damage_type: Terms.DamageType) -> String:
+	match damage_type:
+		Terms.DamageType.PHYSICAL:
+			return "strength"
+		Terms.DamageType.FIRE:
+			return "fire"
+		Terms.DamageType.WATER:
+			return "water"
+		Terms.DamageType.ICE:
+			return "ice"
+		Terms.DamageType.EARTH:
+			return "earth"
+		Terms.DamageType.WIND:
+			return "wind"
+		Terms.DamageType.LIGHTNING:
+			return "lightning"
+	return "strength"
+
+
+static func get_attribute_value(stats: Dictionary, attr_key: String) -> float:
+	if stats.is_empty():
+		return 0.0
+	if stats.has("attributes") and stats["attributes"] is Dictionary:
+		var attrs: Dictionary = stats["attributes"] as Dictionary
+		if attrs.has(attr_key):
+			return float(attrs[attr_key])
+	if stats.has(attr_key):
+		return float(stats[attr_key])
+	return 0.0
+
+
+static func compute_evasion_chance(defender_stats: Dictionary) -> float:
+	var chance: float = 0.0
+	if defender_stats.has("evasion"):
+		var raw: float = float(defender_stats["evasion"])
+		if raw >= 1.0:
+			chance = raw * 0.03
+		else:
+			chance = raw
+	else:
+		var pts: float = get_attribute_value(defender_stats, "evasion")
+		chance = pts * 0.03
+	return clampf(chance, 0.0, MAX_EVASION_CHANCE)
+
+
+static func compute_defense_value(defender_stats: Dictionary) -> float:
+	if defender_stats.has("defense"):
+		return maxf(0.0, float(defender_stats["defense"]))
+	return maxf(0.0, get_attribute_value(defender_stats, "defense"))
+
+
+static func compute_crit_chance(packet: CombatTypes.DamagePacket, attacker_stats: Dictionary) -> float:
+	var stats_chance: float = 0.0
+	if attacker_stats.has("crit_chance"):
+		var raw: float = float(attacker_stats["crit_chance"])
+		if raw >= 1.0:
+			stats_chance = 0.05 + raw * 0.03
+		else:
+			stats_chance = raw
+	else:
+		var pts: float = get_attribute_value(attacker_stats, "critical_chance")
+		if pts > 0.0:
+			stats_chance = 0.05 + pts * 0.03
+	return clampf(maxf(packet.crit_chance, stats_chance), 0.0, MAX_CRIT_CHANCE)
+
+
+static func compute_crit_multiplier(packet: CombatTypes.DamagePacket, attacker_stats: Dictionary) -> float:
+	var bonus: float = 0.0
+	if attacker_stats.has("crit_damage"):
+		var raw: float = float(attacker_stats["crit_damage"])
+		if raw >= BASE_CRIT_MULTIPLIER:
+			bonus = raw - BASE_CRIT_MULTIPLIER
+		else:
+			bonus = maxf(0.0, raw)
+	else:
+		var pts: float = get_attribute_value(attacker_stats, "critical_damage")
+		bonus = pts * 0.15
+	return maxf(packet.crit_multiplier, BASE_CRIT_MULTIPLIER + bonus)
+
+
+static func resolve_hit(
+	packet: CombatTypes.DamagePacket,
+	attacker_stats: Dictionary,
+	defender_stats: Dictionary,
+	defender_flags: Dictionary,
+	rng_roll_evade: float = -1.0,
+	rng_roll_crit: float = -1.0
+) -> CombatTypes.DamageResult:
+	var result: CombatTypes.DamageResult = CombatTypes.DamageResult.new()
+	if packet == null:
+		return result
+
+	result.damage_type = packet.damage_type
+	result.is_healing = packet.is_healing
+	result.hit_position = packet.hit_position
+
+	# Healing bypasses friendly fire, evasion, defense, and block.
+	if packet.is_healing:
+		var water_bonus: float = get_attribute_value(attacker_stats, "water")
+		result.final_amount = maxf(0.0, packet.base_amount + water_bonus)
+		return result
+
+	var defender_team: Terms.Team = int(defender_flags.get("team", Terms.Team.ENEMIES)) as Terms.Team
+
+	# No friendly fire unless explicitly allowed (e.g. PvP Arena).
+	if packet.attacker_team == defender_team and not packet.allow_friendly_fire:
+		result.was_friendly_blocked = true
+		result.final_amount = 0.0
+		return result
+
+	# Downed targets cannot take further direct hits.
+	if bool(defender_flags.get("is_downed", false)):
+		result.target_downed = true
+		result.final_amount = 0.0
+		return result
+
+	# Dodge invulnerability frames: 0 damage, no status.
+	if bool(defender_flags.get("is_invulnerable", false)):
+		result.final_amount = 0.0
+		return result
+
+	# Parry window: 0 damage, marks was_parried so caller staggers attacker.
+	if bool(defender_flags.get("is_parry_window", false)):
+		result.was_parried = true
+		result.final_amount = 0.0
+		return result
+
+	# Evasion roll (capped at 45%).
+	var evade_chance: float = compute_evasion_chance(defender_stats)
+	if evade_chance > 0.0:
+		var evade_roll: float = rng_roll_evade if rng_roll_evade >= 0.0 else randf()
+		if evade_roll < evade_chance:
+			result.was_evaded = true
+			result.final_amount = 0.0
+			return result
+
+	# Damage scaling: base + matching DamageType attribute (+1 per Stat Point).
+	var attr_key: String = damage_type_to_attribute_key(packet.damage_type)
+	var attr_bonus: float = get_attribute_value(attacker_stats, attr_key)
+	var raw_damage: float = maxf(0.0, packet.base_amount + attr_bonus)
+
+	# Defense mitigation (keeps numbers small & readable).
+	var defense_val: float = compute_defense_value(defender_stats)
+	var mitigated: float = maxf(1.0, raw_damage - defense_val) if raw_damage > 0.0 else 0.0
+
+	# Critical hit roll.
+	var crit_chance: float = compute_crit_chance(packet, attacker_stats)
+	if crit_chance > 0.0 and mitigated > 0.0:
+		var crit_roll: float = rng_roll_crit if rng_roll_crit >= 0.0 else randf()
+		if crit_roll < crit_chance:
+			result.was_crit = true
+			mitigated *= compute_crit_multiplier(packet, attacker_stats)
+
+	# Block reduces damage by 65%.
+	if bool(defender_flags.get("is_blocking", false)):
+		result.was_blocked = true
+		mitigated *= BLOCK_DAMAGE_MULTIPLIER
+
+	result.final_amount = mitigated
+	return result
+
+
+static func compute_knockback(packet: CombatTypes.DamagePacket, result: CombatTypes.DamageResult) -> Vector3:
+	if packet == null or result == null:
+		return Vector3.ZERO
+	if result.was_friendly_blocked or result.was_evaded or result.was_parried or result.final_amount <= 0.0:
+		return Vector3.ZERO
+	if result.was_blocked:
+		return packet.knockback * BLOCK_KNOCKBACK_MULTIPLIER
+	return packet.knockback
+
+
+static func can_apply_status(result: CombatTypes.DamageResult) -> bool:
+	if result == null:
+		return false
+	if result.is_healing:
+		return true
+	if result.was_friendly_blocked or result.was_evaded or result.was_parried:
+		return false
+	return result.final_amount > 0.0
+
+
+static func get_actor_id(actor: Node) -> int:
+	if actor == null:
+		return -1
+	var raw_id: Variant = actor.get("actor_id")
+	if raw_id != null:
+		return int(raw_id)
+	return actor.get_instance_id()
+
+
+static func get_actor_team(actor: Node) -> Terms.Team:
+	if actor == null:
+		return Terms.Team.NEUTRAL
+	var raw_team: Variant = actor.get("team")
+	if raw_team != null:
+		return int(raw_team) as Terms.Team
+	return Terms.Team.NEUTRAL
+
+
+static func get_actor_stats(actor: Node) -> Dictionary:
+	if actor != null and actor.has_method("get_combat_stats"):
+		var stats: Variant = actor.call("get_combat_stats")
+		if stats is Dictionary:
+			return stats as Dictionary
+	return {}
+
+
+static func get_defender_flags(actor: Node) -> Dictionary:
+	if actor == null:
+		return {}
+	return {
+		"team": get_actor_team(actor),
+		"is_blocking": bool(actor.call("is_blocking")) if actor.has_method("is_blocking") else false,
+		"is_parry_window": bool(actor.call("is_parry_window")) if actor.has_method("is_parry_window") else false,
+		"is_invulnerable": bool(actor.call("is_invulnerable")) if actor.has_method("is_invulnerable") else false,
+		"is_downed": bool(actor.call("is_downed")) if actor.has_method("is_downed") else false,
+	}

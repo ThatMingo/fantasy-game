@@ -1,0 +1,331 @@
+class_name CombatVFX
+extends RefCounted
+## Static factory creating restrained, readable low-poly 3D combat effects
+## (Sephiria-inspired, clean for 4-player co-op). Auto-fades and frees cleanly.
+
+
+class VFXBurst extends Node3D:
+	var duration: float = 0.35
+	var elapsed: float = 0.0
+	var start_scale: Vector3 = Vector3.ONE * 0.5
+	var end_scale: Vector3 = Vector3.ONE * 1.3
+	var spin_speed: float = 0.0
+	var rise_speed: float = 0.0
+	var materials: Array[StandardMaterial3D] = []
+	var base_alphas: Array[float] = []
+	var base_energies: Array[float] = []
+
+	func register_material(mat: StandardMaterial3D) -> void:
+		materials.append(mat)
+		base_alphas.append(mat.albedo_color.a)
+		base_energies.append(mat.emission_energy_multiplier)
+
+	func _process(delta: float) -> void:
+		elapsed += delta
+		var t: float = clampf(elapsed / maxf(0.01, duration), 0.0, 1.0)
+		var ease_out: float = 1.0 - pow(1.0 - t, 2.0)
+		scale = start_scale.lerp(end_scale, ease_out)
+		if spin_speed != 0.0:
+			rotation.y += spin_speed * delta
+		if rise_speed != 0.0:
+			position.y += rise_speed * delta
+
+		var fade: float = 1.0 - t
+		for i: int in range(materials.size()):
+			var mat: StandardMaterial3D = materials[i]
+			var c: Color = mat.albedo_color
+			c.a = base_alphas[i] * fade
+			mat.albedo_color = c
+			if mat.emission_enabled:
+				mat.emission_energy_multiplier = base_energies[i] * fade
+
+		if elapsed >= duration:
+			queue_free()
+
+
+static func _get_settings_manager() -> Node:
+	var main_loop: MainLoop = Engine.get_main_loop()
+	if main_loop is SceneTree:
+		return (main_loop as SceneTree).root.get_node_or_null("SettingsManager")
+	return null
+
+
+static func _make_vfx_material(color: Color, alpha: float = 0.85, emission_energy: float = 1.4) -> StandardMaterial3D:
+	var settings_mgr: Node = _get_settings_manager()
+	var allow_flash: bool = bool(settings_mgr.get("flashing_effects")) if settings_mgr != null else true
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(color.r, color.g, color.b, alpha)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if allow_flash and emission_energy > 0.0:
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = emission_energy
+	return mat
+
+
+static func _attach_vfx(parent: Node, burst: VFXBurst, world_pos: Vector3) -> VFXBurst:
+	if parent != null and is_instance_valid(parent):
+		parent.add_child(burst)
+		if burst.is_inside_tree():
+			burst.global_position = world_pos
+		else:
+			burst.position = world_pos
+	else:
+		burst.position = world_pos
+	return burst
+
+
+static func spawn_slash_arc(
+	parent: Node,
+	world_pos: Vector3,
+	facing: Vector3,
+	color: Color = Color(1.0, 0.90, 0.65),
+	radius: float = 1.8
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_SlashArc"
+	burst.duration = 0.22
+	burst.start_scale = Vector3(0.7, 1.0, 0.7)
+	burst.end_scale = Vector3(1.18, 1.0, 1.18)
+	burst.spin_speed = 4.5
+
+	var flat: Vector3 = Vector3(facing.x, 0.0, facing.z)
+	if flat.length_squared() < 0.001:
+		flat = Vector3.FORWARD
+	burst.rotation.y = atan2(-flat.x, -flat.z)
+
+	var mat: StandardMaterial3D = _make_vfx_material(color, 0.85, 1.35)
+	burst.register_material(mat)
+
+	for i: int in range(-2, 3):
+		var angle: float = float(i) * 0.34
+		var seg: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_box(Vector3(0.36, 0.06, 0.18)),
+			mat,
+			"ArcSeg_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		seg.position = Vector3(sin(angle) * radius * 0.72, 0.85, -cos(angle) * radius * 0.72)
+		seg.rotation.y = -angle
+		burst.add_child(seg)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_fire_wave(
+	parent: Node,
+	world_pos: Vector3,
+	facing: Vector3,
+	radius: float = 3.2
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_FireWave"
+	burst.duration = 0.42
+	burst.start_scale = Vector3(0.45, 0.8, 0.45)
+	burst.end_scale = Vector3(1.15, 1.25, 1.15)
+	burst.rise_speed = 0.45
+
+	var flat: Vector3 = Vector3(facing.x, 0.0, facing.z)
+	if flat.length_squared() < 0.001:
+		flat = Vector3.FORWARD
+	burst.rotation.y = atan2(-flat.x, -flat.z)
+
+	var mat: StandardMaterial3D = _make_vfx_material(Color(1.0, 0.48, 0.16), 0.88, 1.65)
+	burst.register_material(mat)
+
+	var ring: MeshInstance3D = MeshFactory.make_mesh_instance(
+		MeshFactory.create_cylinder(radius * 0.85, radius * 0.95, 0.14, 12),
+		mat,
+		"FlameRing",
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+	ring.position = Vector3(0.0, 0.2, -radius * 0.25)
+	burst.add_child(ring)
+
+	for i: int in range(5):
+		var angle: float = (float(i) - 2.0) * 0.36
+		var plume: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_cone(0.24, 0.75, 5),
+			mat,
+			"FlamePlume_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		plume.position = Vector3(sin(angle) * radius * 0.65, 0.45, -cos(angle) * radius * 0.65)
+		burst.add_child(plume)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_wind_vortex(
+	parent: Node,
+	world_pos: Vector3,
+	radius: float = 3.0
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_WindVortex"
+	burst.duration = 0.48
+	burst.start_scale = Vector3(0.55, 0.7, 0.55)
+	burst.end_scale = Vector3(1.2, 1.1, 1.2)
+	burst.spin_speed = 9.0
+
+	var mat: StandardMaterial3D = _make_vfx_material(Color(0.54, 0.94, 0.76), 0.76, 1.25)
+	burst.register_material(mat)
+
+	for i: int in range(4):
+		var angle: float = float(i) * (TAU * 0.25)
+		var blade: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_box(Vector3(radius * 0.65, 0.08, 0.22)),
+			mat,
+			"WindBlade_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		blade.position = Vector3(cos(angle) * radius * 0.52, 0.5 + float(i % 2) * 0.35, sin(angle) * radius * 0.52)
+		blade.rotation.y = -angle + 0.5
+		burst.add_child(blade)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_healing_bloom(
+	parent: Node,
+	world_pos: Vector3,
+	radius: float = 4.2
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_HealingBloom"
+	burst.duration = 0.75
+	burst.start_scale = Vector3(0.65, 0.8, 0.65)
+	burst.end_scale = Vector3(1.08, 1.15, 1.08)
+	burst.spin_speed = 1.6
+	burst.rise_speed = 0.65
+
+	var ring_mat: StandardMaterial3D = _make_vfx_material(Terms.healing_color(), 0.55, 1.15)
+	var petal_mat: StandardMaterial3D = _make_vfx_material(Color(0.74, 1.0, 0.76), 0.85, 1.35)
+	burst.register_material(ring_mat)
+	burst.register_material(petal_mat)
+
+	var disc: MeshInstance3D = MeshFactory.make_mesh_instance(
+		MeshFactory.create_cylinder(radius * 0.9, radius * 0.9, 0.05, 16),
+		ring_mat,
+		"BloomRing",
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+	disc.position = Vector3(0.0, 0.08, 0.0)
+	burst.add_child(disc)
+
+	for i: int in range(6):
+		var angle: float = float(i) * (TAU / 6.0)
+		var petal: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_box(Vector3(0.24, 0.06, 0.38)),
+			petal_mat,
+			"Petal_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		petal.position = Vector3(cos(angle) * radius * 0.58, 0.55, sin(angle) * radius * 0.58)
+		petal.rotation.y = -angle
+		petal.rotation.x = 0.35
+		burst.add_child(petal)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_parry_spark(parent: Node, world_pos: Vector3) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_ParrySpark"
+	burst.duration = 0.25
+	burst.start_scale = Vector3.ONE * 0.35
+	burst.end_scale = Vector3.ONE * 1.25
+	burst.spin_speed = 6.0
+
+	var mat: StandardMaterial3D = _make_vfx_material(Color(1.0, 0.92, 0.42), 0.95, 2.2)
+	burst.register_material(mat)
+
+	for i: int in range(4):
+		var ray: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_box(Vector3(1.15, 0.08, 0.08)),
+			mat,
+			"Spark_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		ray.rotation.z = float(i) * (PI * 0.25)
+		burst.add_child(ray)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_hit_spark(
+	parent: Node,
+	world_pos: Vector3,
+	color: Color = Color.WHITE,
+	is_crit: bool = false
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_HitSpark"
+	burst.duration = 0.20 if not is_crit else 0.28
+	var s: float = 1.35 if is_crit else 0.85
+	burst.start_scale = Vector3.ONE * (0.4 * s)
+	burst.end_scale = Vector3.ONE * (1.1 * s)
+
+	var mat: StandardMaterial3D = _make_vfx_material(color, 0.9, 1.9 if is_crit else 1.2)
+	burst.register_material(mat)
+
+	var core: MeshInstance3D = MeshFactory.make_mesh_instance(
+		MeshFactory.create_sphere(0.24, 6, 4),
+		mat,
+		"SparkCore",
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+	burst.add_child(core)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_synergy_burst(
+	parent: Node,
+	world_pos: Vector3,
+	synergy_id: String,
+	radius: float = 5.0
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_Synergy_" + synergy_id
+	burst.duration = 0.65
+	burst.start_scale = Vector3(0.45, 0.65, 0.45)
+	burst.end_scale = Vector3(1.15, 1.25, 1.15)
+	burst.spin_speed = 7.5
+	burst.rise_speed = 0.35
+
+	var primary: Color = Color(1.0, 0.56, 0.20)
+	var secondary: Color = Color(0.56, 0.94, 0.76)
+	if synergy_id == "rime_squall":
+		primary = Color(0.55, 0.90, 1.0)
+		secondary = Color(0.75, 0.98, 0.88)
+
+	var mat_a: StandardMaterial3D = _make_vfx_material(primary, 0.82, 1.85)
+	var mat_b: StandardMaterial3D = _make_vfx_material(secondary, 0.76, 1.45)
+	burst.register_material(mat_a)
+	burst.register_material(mat_b)
+
+	var outer_ring: MeshInstance3D = MeshFactory.make_mesh_instance(
+		MeshFactory.create_cylinder(radius * 0.92, radius, 0.14, 14),
+		mat_a,
+		"SynergyRing",
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+	outer_ring.position = Vector3(0.0, 0.16, 0.0)
+	burst.add_child(outer_ring)
+
+	for i: int in range(6):
+		var angle: float = float(i) * (TAU / 6.0)
+		var pillar: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_cone(0.32, 1.35, 5),
+			mat_a if (i % 2 == 0) else mat_b,
+			"SynergySpire_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		pillar.position = Vector3(cos(angle) * radius * 0.64, 0.68, sin(angle) * radius * 0.64)
+		pillar.rotation.z = 0.18
+		burst.add_child(pillar)
+
+	return _attach_vfx(parent, burst, world_pos)
