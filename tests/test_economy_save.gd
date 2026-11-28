@@ -279,6 +279,24 @@ func _test_scrap_and_drop_item_no_duplication() -> void:
 	_assert(inv.find_item(p2, bow.uid) != null, "P2 now owns the exact gear item")
 	_assert(inv.find_item(p1, bow.uid) == null, "P1 still does not own the item (total count across party = 1)")
 
+	var dup_picked_ok: bool = inv.pickup_dropped_item(p1, dropped["item_data"] as Dictionary, str(dropped["drop_id"]))
+	_assert(not dup_picked_ok, "Second pickup of the same drop_id must be rejected (no duplication)")
+	_assert(inv.find_item(p1, bow.uid) == null, "Rejected double pickup leaves dropper inventory empty")
+
+	# Equipped GearItem base_stats.health_regen + equipment_passive.stat_bonuses.health_regen contribute to CombatResolver.compute_effective_regen
+	var regen_amulet: GearItem = GearItem.create_from_template("sunlit_amulet", int(Terms.GearRarity.RARE))
+	regen_amulet.equipment_passive = {
+		"id": "hearth_mending",
+		"name": "Hearth Mending",
+		"description": "Passively restores extra Health over time.",
+		"stat_bonuses": {"health_regen": 0.5},
+	}
+	regen_amulet.upgrade()
+	inv.add_item(p2, regen_amulet)
+	_assert(inv.equip_item(p2, regen_amulet.uid), "Can equip Sunlit Amulet with Hearth Mending")
+	var eff_regen: float = CombatResolver.compute_effective_regen(p2)
+	_assert(eff_regen > float(p2.get("health_regen_per_sec")) + 1.0, "GearItem base_stats & Hearth Mending passive increase effective health regen")
+
 
 func _test_shared_bank_limits_and_main_zone() -> void:
 	(_coop.get("shared_bank") as Array).clear()

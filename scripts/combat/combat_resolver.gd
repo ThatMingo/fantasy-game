@@ -308,12 +308,34 @@ static func compute_effective_regen(profile: Variant, is_standing_still: bool = 
 			var item_val: Variant = gear_dict[slot_key]
 			if item_val is Dictionary:
 				var item: Dictionary = item_val as Dictionary
+				if bool(item.get("is_cosmetic_only", false)):
+					continue
 				total_regen += maxf(0.0, float(item.get("health_regen", 0.0)))
 				var stats_val: Variant = item.get("stats", null)
 				if stats_val is Dictionary:
 					var st: Dictionary = stats_val as Dictionary
 					total_regen += maxf(0.0, float(st.get("health_regen", 0.0)))
 					total_regen += maxf(0.0, float(st.get("health_regen_per_sec", 0.0)))
+				var base_stats_val: Variant = item.get("base_stats", null)
+				if base_stats_val is Dictionary:
+					var bst: Dictionary = base_stats_val as Dictionary
+					var base_regen: float = maxf(0.0, float(bst.get("health_regen", 0.0))) + maxf(0.0, float(bst.get("health_regen_per_sec", 0.0)))
+					if base_regen > 0.0:
+						var upg_lvl: int = maxi(0, int(item.get("upgrade_level", 0)))
+						if upg_lvl > 0:
+							var rarity_int: int = int(item.get("rarity", int(Terms.GearRarity.COMMON)))
+							var step_per_level: float = 0.22 if rarity_int == int(Terms.GearRarity.GODLIKE) else 0.16
+							var scaled: float = maxf(base_regen * (1.0 + float(upg_lvl) * step_per_level), base_regen + float(upg_lvl) * 0.1)
+							total_regen += snappedf(scaled, 0.05)
+						else:
+							total_regen += base_regen
+				var eq_passive_val: Variant = item.get("equipment_passive", null)
+				if eq_passive_val is Dictionary:
+					var sb_val: Variant = (eq_passive_val as Dictionary).get("stat_bonuses", null)
+					if sb_val is Dictionary:
+						var sb: Dictionary = sb_val as Dictionary
+						total_regen += maxf(0.0, float(sb.get("health_regen", 0.0)))
+						total_regen += maxf(0.0, float(sb.get("health_regen_per_sec", 0.0)))
 				var passive_str: String = str(item.get("equipment_passive_effect", item.get("passive_effect", ""))).to_lower()
 				if "regen" in passive_str or "mending" in passive_str:
 					total_regen += 0.75

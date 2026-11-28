@@ -468,6 +468,12 @@ func pickup_dropped_item(
 ) -> bool:
 	if picker_profile == null or item_data.is_empty():
 		return false
+	if not drop_id.is_empty():
+		var ws_guard: Node = _autoload("WorldState")
+		if ws_guard != null:
+			var active_drops: Dictionary = ws_guard.get("active_drops") as Dictionary
+			if not active_drops.has(drop_id):
+				return false
 	var item_type: String = str(item_data.get("type", "gear"))
 	if item_type != "material" and item_type != "currency":
 		if not has_inventory_space(picker_profile, 1):
