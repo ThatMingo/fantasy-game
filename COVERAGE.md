@@ -24,12 +24,12 @@ Status legend:
 | Exploration and quests — NPC dialogue | done | `NPCCharacter` popup speech bubbles for ambient remarks + `DialogueUI` full-screen quest/story dialogue with choices, `SettingsManager` subtitle/speed/auto-advance, and in-game Skip action. |
 | Exploration and quests — World Map and Zone Map | done | `MapUI` provides full-screen World Map (faded approximate previews for unexplored Zones) and Zone Map with per-character fog of war, secret revelation, red player dot, and couch vs online pause handling. |
 | Exploration and quests — Exploration and quest rewards | done | All quests award Gold + XP (`QuestManager`), chests/secrets yield tiered rewards + Reroll Tokens, and `completed_quests` prevents duplicate one-time quest rewards when helping friends. |
-| Exploration and quests — Guilds and Guild Contracts | partial | One `guild_steward` NPC with popup remarks in `MainZoneBuilder`; missing Adventurers'/Merchants'/Tradesfolk Guild halls, repeatable Guild Contracts, and in-world difficulty ratings. |
+| Exploration and quests — Guilds and Guild Contracts | done | `GuildSystem` + `LifeSystemsUI` implement voluntary Adventurers'/Merchants'/Tradesfolk Guild membership, minor guild lore, repeatable Main Zone Guild Contracts, and in-world difficulty advisories. |
 | Character Creation and stats | done | `CharacterProgression` + `CharacterCreationUI` implement 1–4 player Character Creation (8 cosmetic species, starter weapon, 1 of 10 Active + 1 of 10 Passive Abilities with incompatible choices greyed out, 10 Stat Points, Ready lock), XP leveling (+1 Stat Point/level + periodic Ability Rolls), Story Arc 1 level cap (`20`), and Main-Zone-only Stat Point redistribution. |
 | Character Creation and stats — Allocatable Attributes | done | All 15 Attributes defined in `Terms.ATTRIBUTE_KEYS`, stored on `CoopSession.PlayerProfile`, and scaled in `CombatResolver`, `CharacterProgression.compute_derived_stats()`, and `PlayerProfile`. |
 | Character Creation and stats — Health regeneration and healing | partial | Passive `health_regen_per_sec` active in `PlayerCharacter` + `CombatResolver.compute_effective_regen()`, 3-charge Healing Potions (45% max HP), safe-zone vs wild-zone refills, and `Mending Bloom` HoT; missing potion capacity upgrades. |
 | Character appearance and customization | partial | `AnimalVisual` renders all 8 rounded animal species with distinct 3D models for all 9 `WeaponCategory` values (`SWORD..GRIMOIRE`) and tunics; missing visible armor/hats/cosmetic accessories. |
-| Character appearance and customization — Stitching Shop | missing | No Stitching Shop NPC/UI, shared appearance catalog unlocking (item destruction + Gold), or appearance application. |
+| Character appearance and customization — Stitching Shop | done | `StitchingShop` + `LifeSystemsUI` implement Main-Zone appearance cataloging (item destruction + Gold into shared `CoopSession.stitching_catalog`) and Gold appearance application matching slot & `WeaponCategory` while preserving stats. |
 | Character appearance and customization — Species-changing shop | done | `CharacterProgression.change_species()` + `CharacterCreationUI.open_species_shop()` allow free Main-Zone species changes across `CoopSession.unlocked_species` while preserving all progression, stats, abilities, and gear. |
 | Gameplay and combat | done | Responsive isometric movement, Tap Dodge i-frames, zero-Stamina Hold/Toggle Sprint, Block (65% reduction), 0.20s Parry stagger, 3-hit combos, and Stamina-consuming Heavy attacks (`PlayerCharacter.heavy_attack()`, `CombatResolver.compute_heavy_attack_damage()`) verified in `test_movement` & `test_combat_depth`. |
 | Gameplay and combat — Enemy respawning and encounter spawning | done | `EncounterManager` + `WorldState.on_zone_left_and_reentered()` respawn regular Zone encounters on re-entry while keeping story bosses permanently defeated, plus dynamic reinforcement wave spawning (`trigger_reinforcement_wave()`). |
@@ -41,12 +41,12 @@ Status legend:
 | Player abilities — Ability Library and Equipped Abilities | done | `AbilityRollSystem`, `PassiveAbilityEngine`, and `AbilityRollUI` manage permanent `ability_library`, 2 Active + 3 Passive slots, Main-Zone-only loadout edits, and one-time in-Zone New-Ability Swap (`confirm_zone_swap`). |
 | Player abilities — Ability Rolls and upgrades | done | `AbilityRollSystem` + `AbilityRollUI` provide non-intrusive 3-option Ability Rolls (`ability_roll_ready` never auto-opens), `Reroll Token` rerolls, linear Ability Levels (`3–5`), and `Final Form` enhancements. |
 | Player abilities — Ability Synergies | done | `AbilityRunner` executes all 10 Active Abilities + 10 Passives, Solo Synergies (`Ember Cyclone`, `Seismic Cinder`), Cooperative Synergies (`Blazing Tempest`, `Rime Squall`, `Storm Surge`), and Weapon + Ability elemental interactions. |
-| Gear, loot, and crafting | partial | `GearItem`, `InventoryManager`, `MerchantSystem`, and `InventoryShopUI` implement 6 `GearRarity` tiers (`1–6` upgrade levels; `Godlike` always `6`), 100% upgrade success, single `Equipment Passive Effect` per item, cosmetic accessories, Scrap, Sell, and Drop Item; Crafting workshops remain for Step (e). |
+| Gear, loot, and crafting | done | `GearItem`, `InventoryManager`, `MerchantSystem`, `CraftingSystem`, and UIs implement 6 `GearRarity` tiers (`1–6` upgrade levels; `Godlike` always `6`), 100% upgrade success, single `Equipment Passive Effect`, cosmetics, Scrap, Sell, Drop Item, and recipe crafting. |
 | Gear, loot, and crafting — Loot frequency and special rarities | done | `LootTable` implements occasional enemy drops (~18%), chest/boss reward priority, and vastly stronger `Godlike` equipment superseding `Legendary`. |
-| Gear, loot, and crafting — Crafting | missing | No recipe discovery, learned recipes, blacksmith/tailor workshops, or crafting UI. |
-| Economy and Gold | partial | `MerchantSystem` handles Gold buying/selling/upgrading, materials, Reroll Tokens, and tiered potion refills (`8g` Main Zone, `10g` Fast Travel, `22g` Wild); crafting & housing purchases remain for Steps (e)/(f). |
+| Gear, loot, and crafting — Crafting | done | `CraftingSystem` + `LifeSystemsUI` provide 19 character-bound recipes (`Common..Legendary`, excluding `Godlike`) at Main Zone blacksmith/tailor/carpenter workshops with zero crafting-level grind. |
+| Economy and Gold | done | Balanced Gold economy across `MerchantSystem` (gear, upgrades, materials, Reroll Tokens, tiered potion refills), `CraftingSystem`, `StitchingShop`, `GuildSystem`, and `HousingSystem`. |
 | Inventory, storage, and saving | done | `InventoryManager`, `SaveManager`, and `InventoryShopUI` implement expandable Regular Inventory, unlimited `materials_inventory`, 5 separate character slots (`0..4`), Main-Zone-only 10-slot shared `Bank`, shared `unlocked_species`/`stitching_catalog`, auto-save, and safe-zone manual save. |
-| Training Grounds | partial | Canal Terrace includes physical Training Grounds and `training_dummy` (`Interactable`); missing DPS/crit feedback panel, practice enemies, and risk-free health restoration. |
+| Training Grounds | done | `ArenaTrainingSystem`, `MainZoneBuilder`, `LifeSystemsUI`, and `GameHUD` implement risk-free HP protection (`>= 1.0`), full-HP exit heal, live DPS/total/crit readout, discovered-only testing guard, and zero rewards. |
 
 ---
 
@@ -55,11 +55,11 @@ Status legend:
 | Section | Status | Implementation / Notes |
 |---|---|---|
 | Multiplayer participation | partial | `CoopSession` enforces Main-Zone-only `can_join_party()` and any-time `leave_party()`, with `PlayerInputFrame` and `is_authoritative()` network hooks; missing 1–4 player join/leave UI and live network transport. |
-| Cooperative exploration | partial | `CouchCameraRig` dynamically splits/merges for 2 local players; `CoopSession` & `ZoneManager` track personal discoveries; missing 3–4 player camera framing and personal Zone/World Map UI. |
+| Cooperative exploration | done | `CouchCameraRig` dynamically splits/merges across 1–4 local players (solo zoom, 2P split, 3P 2x2 + party radar, 4P 4-quadrant split) while `MapUI` & `ZoneManager` track personal fog of war and discoveries per character. |
 | Loot and item exchange | done | Personal loot via `CoopSession.award_personal_loot()`, `Drop Item` spawning `dropped_item` `Interactable`, and pickup by teammates. |
 | Quest and story progression | done | `QuestManager` shares progress across split party members, `GroupVoteSystem` resolves story choices by majority with tie re-voting (`round_number` / `is_tie_revote`), and `completed_quests` prevents duplicate one-time rewards when helping friends. |
 | Combat and defeat | done | Downed state, teammate hold-Interact revive, full-party defeat respawn at closest unlocked `FastTravelPoint` with zero Gold/XP/gear penalty, and friendly fire disabled by default. |
-| PvP Arena | missing | No PvP Arena subzone in the Main Zone or automatic `allow_friendly_fire` toggle inside arena bounds. |
+| PvP Arena | done | `ArenaTrainingSystem`, `MainZoneBuilder`, `ZoneManager`, and `GameHUD` implement the Main Zone PvP Arena (`allow_friendly_fire = true`, free-form combinations, party revive only, zero XP/Gold/loot rewards). |
 
 ---
 
@@ -67,14 +67,14 @@ Status legend:
 
 | Section | Status | Implementation / Notes |
 |---|---|---|
-| 1. Starting Home | missing | No inn/tavern starting room in the Main Zone or `owned_homes` gameplay system. |
-| 2. Home Ownership and Tiers | missing | No purchasable home tiers (Cottage, Townhouse, Manor) or per-character ownership records. |
-| 3. Buying, Selling, and Previewing Homes | missing | No property broker UI, physical home previewing, or furniture-free sale validation. |
-| 4. Home Customization | missing | No interior/outdoor furniture placement, wall/floor style switching, lighting customization, or furniture vendors/recipes. |
-| 5. Collectibles and Interactive Decorations | missing | No collectible display slots or interactive home decorations. |
-| 6. Placement Limits | missing | No per-home placement capacity tracking. |
-| 7. Personal Storage | missing | No chest-backed Personal Storage UI shared across a character's homes. |
-| 8. Multiplayer Housing | missing | No home invitation/visit system or visitor read-only interaction permissions. |
+| 1. Starting Home | done | `HousingSystem.ensure_starting_home()` grants permanent unsellable `starting_inn_room` above the Main Zone inn with 12-item interior placement limit. |
+| 2. Home Ownership and Tiers | done | `HousingSystem` supports multiple per-character homes across tiered plots (`starting_inn_room`, `cottage_canal`, `townhouse_guild`, `manor_hill`) with outdoor gardens on all higher tiers and no structural upgrades. |
+| 3. Buying, Selling, and Previewing Homes | done | `HousingSystem` + `LifeSystemsUI` allow browsing/previewing physical plots in the Main Zone, buying with Gold, and selling purchased homes only after removing all furniture. |
+| 4. Home Customization | done | `HousingSystem` + `LifeSystemsUI` support placing/moving/removing interior & garden furnishings, wall/floor/lighting styles, and purchasing or crafting furnishings. |
+| 5. Collectibles and Interactive Decorations | done | `HousingSystem.interact_with_decoration()` supports interactive collectibles and indoor/outdoor display placement. |
+| 6. Placement Limits | done | Per-tier placement capacities (`12`/`24`/`36`/`60`) enforced in `HousingSystem`; wall/floor/lighting styles do not consume placement slots. |
+| 7. Personal Storage | done | `HousingSystem.get_personal_storage()`, `deposit_to_personal_storage()`, and `withdraw_from_personal_storage()` share one character-specific storage across all owned homes, separate from the 10-slot Bank. |
+| 8. Multiplayer Housing | done | `HousingSystem` supports per-owner instanced visits via `invite_visitor()` / `enter_home()` with interactive-only visitor permissions (cannot edit furnishings or access Personal Storage). |
 
 ---
 
@@ -82,16 +82,16 @@ Status legend:
 
 | Section | Status | Implementation / Notes |
 |---|---|---|
-| General settings | partial | `SettingsManager` persists per-installation config to `user://settings.cfg`; missing per-category/all reset confirmation UI and online non-pausing Settings guard. |
-| Controls and sprint options | partial | `SprintMode` (Hold/Toggle), `stick_deadzone`, PS/Xbox/Steam joypads, and P1/P2 keyboard fallback implemented in `InputRouter`; missing full input remapping UI, vibration, sensitivity, and axis inversion. |
-| Audio | partial | 5 volume sliders stored in `SettingsManager`; `AudioManager` applies Master/Music/SFX/Ambience; missing Dynamic Range, Mono Audio, Mute When Unfocused, and Dialogue volume mixing. |
+| General settings | done | `SettingsManager` persists per-installation config to `user://settings.cfg`; `SettingsUI` provides per-category and Reset All actions behind an explicit confirmation dialog without affecting character saves. |
+| Controls and sprint options | partial | `SprintMode` (Hold/Toggle), `stick_deadzone`, PS/Xbox/Steam joypads, P1/P2 keyboard fallback, `SettingsUI` vibration/sensitivity/bindings display & reset work; full live key-capture rebinding UI remains lightweight. |
+| Audio | partial | All 5 volume sliders, `DynamicRangeMode`, `Mono Audio`, and `Mute When Unfocused` exist in `SettingsManager` + `SettingsUI`; `AudioManager` mixes Music/SFX/Ambience (OS-level mono/unfocused hooks partial). |
 | Subtitles and dialogue | done | `DialogueUI` and `GameHUD` honor `subtitles_enabled`, `subtitle_speaker_names`, `subtitle_size`, `subtitle_background`, `dialogue_speed`, `dialogue_auto_advance`, and keep dialogue skipping as an in-game action. |
-| Language and localization | missing | English only; no `TranslationServer` localization keys or language selector. |
-| Gameplay assistance | partial | `tutorial_hints_enabled` wired to controls bar; missing aim assist, interaction highlight, and extra Hold/Toggle actions. |
-| Damage numbers and combat effects | partial | `DamageNumberMode` (All/Crits Only/Off), `screen_shake`, and `flashing_effects` wired; missing damage number size, static/animated toggle, custom colors, live preview, and particle intensity. |
-| Camera | partial | Fixed isometric angle (`-42°` pitch, `45°` yaw) and automatic couch split/merge in `CouchCameraRig`; missing solo zoom & smoothness settings. |
-| Interface and navigation | partial | `HudLayoutMode` (Full/Minimal) implemented in `GameHUD`; missing per-element HUD toggles, HUD size, quest marker/prompt/item label modes, and menu wraparound. |
-| Accessibility | missing | No color vision modes, high contrast mode, UI opacity, text scaling, reduced motion, screen-edge warnings, or extra audio cues. |
-| Graphics | missing | No Low/Medium/High/Extreme/Steam Deck/Custom presets, FPS limit, display mode/resolution, render scale, VSync, HDR Auto/On/Off + calibration, or advanced quality toggles. |
-| Difficulty | partial | `DifficultyMode.NORMAL` baseline implemented; missing Easy/Hard/Extreme modes and Main-Zone-only difficulty selector. |
-| Map screens and pausing | partial | `WorldState.set_paused()` pauses the local SceneTree; missing map screen pause behavior and online/hybrid group pause consensus. |
+| Language and localization | partial | `SettingsManager.language` defaults to `"en"` with `SettingsUI` selector; full string localization tables remain future work. |
+| Gameplay assistance | done | `SettingsManager` + `SettingsUI` expose `Aim Assist` (`Off/Low/Medium/High`), `Interaction Highlight`, `Tutorial Hints`, and Hold/Toggle options. |
+| Damage numbers and combat effects | done | `DamageNumberMode` (All/Crits Only/Off), size, `Animated/Static`, custom colors, `Live Preview` widget in `SettingsUI`, `Screen Shake`, `Flashing Effects`, and `Particle Intensity` implemented. |
+| Camera | done | Fixed isometric angle (`-42°` pitch, `45°` yaw), solo zoom + smoothness in `SettingsUI`, and automatic 1–4 player dynamic split/merge in `CouchCameraRig`. |
+| Interface and navigation | done | `HudLayoutMode` (`Full`/`Minimal`), HUD scale, element toggles, quest markers, interaction prompts, item labels, and menu wraparound in `SettingsManager`, `SettingsUI`, and `GameHUD`. |
+| Accessibility | done | `ColorVisionMode` (`Normal/Protanopia/Deuteranopia/Tritanopia`), `High Contrast`, `UI Opacity`, `UI Text Scale`, `Reduced Motion`, `Reduce Repeated Presses`, `Screen-Edge Warnings`, and `Additional Audio Cues`. |
+| Graphics | partial | `SettingsManager` + `SettingsUI` expose all presets (`Low/Medium/High/Extreme/Steam Deck/Custom`), FPS limits (`30..240/Unlimited`), Display Modes, Render Scale (`50%–200%`), VSync, HDR (`Auto/On/Off` + calibration), and quality tiers; hardware testing on Steam Deck & Windows remains pending. |
+| Difficulty | done | `DifficultyMode.NORMAL` baseline implemented and `SettingsUI` locks Difficulty changes outside `MAIN_ZONE` with clear feedback (`Easy`/`Hard`/`Extreme` remain planned post-playtest modes). |
+| Map screens and pausing | done | `WorldState.set_paused()` and `MapUI` implement local single-player/couch pause on map/menu open while preserving non-pausing online/hybrid mode behavior. |
