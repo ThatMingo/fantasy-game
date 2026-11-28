@@ -1,0 +1,529 @@
+class_name PlayerCharacter
+extends CharacterBody3D
+## Controllable co-op adventurer (Network-Play-ready PlayerInputFrame consumer)
+## supporting camera-relative isometric movement, Tap Dodge with i-frames,
+## zero-Stamina Sprint, Block/Parry, 3-hit combos, Active Abilities, Healing
+## Potions, Drop Item, Downed/Revive, and the full Actor combat interface.
+
+signal basic_attack_triggered(
+	player_node: Node3D,
+	weapon_def: CombatTypes.WeaponDef,
+	combo_step: int,
+	origin: Vector3,
+	facing: Vector3
+)
+signal ability_triggered(
+	player_node: Node3D,
+	slot_idx: int,
+	origin: Vector3,
+	facing: Vector3
+)
+signal synergy_requested(
+	player_node: Node3D,
+	origin: Vector3,
+	facing: Vector3
+)
+signal weapon_changed(player_node: Node3D, weapon_id: String)
+signal revive_progress_changed(player_node: Node3D, progress: float)
+
+const BASE_WALK_SPEED: float = 5.4
+const SPRINT_MULTIPLIER: float = 1.45
+const DODGE_SPEED: float = 13.5
+const DODGE_DURATION: float = 0.26
+const DODGE_STAMINA_COST: float = 18.0
+const DODGE_COOLDOWN: float = 0.14
+const PARRY_WINDOW_DURATION: float = 0.20
+const COMBO_RESET_TIME: float = 0.78
+const INTERACT_RANGE: float = 2.4
+const REVIVE_DURATION: float = 1.8
+const POTION_HEAL_FRACTION: float = 0.45
+const STAMINA_REGEN_RATE: float = 20.0
+const STAMINA_REGEN_DELAY: float = 0.55
+const MANA_REGEN_RATE: float = 5.5
+const GRAVITY: float = 24.0
+
+@export var player_id: int = 0
+@export var camera_yaw_deg: float = 45.0
+@export var auto_read_input: bool = true
+
+var actor_id: int = 0
+var team: Terms.Team = Terms.Team.PLAYERS
+var profile: CoopSession.PlayerProfile = null
+var visual: AnimalVisual = null
+var revive_progress: float = 0.0
+
+var _facing_dir: Vector3 = Vector3(0.0, 0.0, -1.0)
+var _speed_multiplier: float = 1.0
+var _is_confused: bool = false
+var _is_sprinting: bool = false
+var _is_blocking: bool = false
+
+var _dodge_timer: float = 0.0
+var _dodge_cooldown_timer: float = 0.0
+var _dodge_dir: Vector3 = Vector3(0.0, 0.0, -1.0)
+var _invuln_timer: float = 0.0
+var _parry_timer: float = 0.0
+var _stagger_timer: float = 0.0
+var _attack_cooldown_timer: float = 0.0
+var _combo_reset_timer: float = 0.0
+var _combo_step: int = 0
+var _stamina_regen_delay_timer: float = 0.0
+var _knockback_velocity: Vector3 = Vector3.ZERO
+var _drop_counter: int = 0
+
+
+func _ready() -> void:
+	collision_layer = Terms.LAYER_PLAYER
+	collision_mask = Terms.LAYER_WORLD | Terms.LAYER_ENEMY
+	floor_max_angle = deg_to_rad(48.0)
+	add_to_group("players")
+	_ensure_collider()
+	setup(player_id)
+
+
+func setup(p_player_id: int) -> void:
+	player_id = p_player_id
+	actor_id = p_player_id
+	team = Terms.Team.PLAYERS
+
+	profile = CoopSession.get_player(player_id)
+	if profile == null:
+		profile = CoopSession.PlayerProfile.new()
+		profile.player_id = player_id
+		profile.display_name = "Player " + str(player_id + 1)
+		profile.species = Terms.SpeciesId.FOX if player_id == 0 else Terms.SpeciesId.CAT
+		profile.accent_color = Color(0.95, 0.52, 0.24) if player_id == 0 else Color(0.38, 0.78, 0.72)
+
+	if visual == null:
+		visual = AnimalVisual.new()
+		visual.name = "AnimalVisual"
+		add_child(visual)
+
+	var tunic_color: Color = Color(0.28, 0.44, 0.34) if player_id == 0 else Color(0.28, 0.38, 0.54)
+	visual.setup_species(
+		profile.species,
+		tunic_color,
+		profile.accent_color,
+		true
+	)
+	visual.set_weapon(profile.weapon_id)
+	_sync_visual_facing()
+
+
+func _ensure_collider() -> void:
+	if get_node_or_null("CollisionShape3D") != null:
+		return
+	var col: CollisionShape3D = CollisionShape3D.new()
+	col.name = "CollisionShape3D"
+	var shape: CapsuleShape3D = CapsuleShape3D.new()
+	shape.radius = 0.36
+	shape.height = 1.24
+	col.shape = shape
+	col.position = Vector3(0.0, 0.62, 0.0)
+	add_child(col)
+
+
+func _physics_process(delta: float) -> void:
+	if not auto_read_input:
+		return
+	var frame: PlayerInputFrame = InputRouter.get_input_frame(player_id)
+	if frame.pause_just_pressed:
+		WorldState.set_paused(not WorldState.is_paused, player_id)
+	if WorldState.is_paused:
+		return
+	apply_input_frame(frame, delta)
+
+
+func apply_input_frame(frame: PlayerInputFrame, delta: float) -> void:
+	if profile == null:
+		setup(player_id)
+	if frame == null or delta <= 0.0:
+		return
+
+	_tick_timers(delta)
+
+	if is_downed():
+		_is_sprinting = false
+		_is_blocking = false
+		_parry_timer = 0.0
+		velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 12.0, 0.0, 1.0))
+		velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 12.0, 0.0, 1.0))
+		_apply_gravity_and_slide(delta)
+		_update_visual(delta)
+		return
+
+	# Regenerate Mana & Stamina when not actively spending Stamina
+	_regenerate_resources(delta)
+
+	# Weapon switch & Drop item & Potion
+	if frame.weapon_switch_just_pressed:
+		var new_weapon_id: String = CoopSession.switch_player_weapon(player_id)
+		if not new_weapon_id.is_empty():
+			if visual != null:
+				visual.set_weapon(new_weapon_id)
+			weapon_changed.emit(self, new_weapon_id)
+
+	if frame.potion_just_pressed:
+		_use_healing_potion()
+
+	if frame.drop_item_just_pressed:
+		_drop_item()
+
+	# Interact / Revive Downed teammate
+	_handle_interact(frame, delta)
+
+	# Compute camera-relative movement & aim vectors
+	var move_input: Vector2 = frame.move_axis
+	if _is_confused:
+		move_input = -move_input
+	var world_dir: Vector3 = camera_relative_dir(move_input)
+	var aim_dir: Vector3 = camera_relative_dir(frame.aim_axis)
+
+	# Block & Parry
+	if frame.block_just_pressed:
+		_is_blocking = true
+		_parry_timer = PARRY_WINDOW_DURATION
+	elif frame.block_held:
+		if not _is_blocking:
+			_parry_timer = PARRY_WINDOW_DURATION
+		_is_blocking = true
+	else:
+		_is_blocking = false
+		_parry_timer = 0.0
+
+	# Tap Dodge (consumes Stamina + grants brief i-frames)
+	if frame.dodge_just_pressed and _dodge_timer <= 0.0 and _dodge_cooldown_timer <= 0.0 and _stagger_timer <= 0.0:
+		if profile.stamina >= DODGE_STAMINA_COST:
+			profile.stamina = maxf(0.0, profile.stamina - DODGE_STAMINA_COST)
+			_stamina_regen_delay_timer = STAMINA_REGEN_DELAY
+			_dodge_timer = DODGE_DURATION
+			_dodge_cooldown_timer = DODGE_COOLDOWN
+			_invuln_timer = maxf(_invuln_timer, DODGE_DURATION)
+			_dodge_dir = world_dir.normalized() if world_dir.length_squared() > 0.01 else _facing_dir
+			_facing_dir = _dodge_dir
+			_is_blocking = false
+			_parry_timer = 0.0
+			if visual != null:
+				visual.play_dodge()
+			EventBus.sfx_requested.emit("dodge", global_position)
+
+	# Movement velocity
+	_is_sprinting = false
+	if _dodge_timer > 0.0:
+		velocity.x = _dodge_dir.x * DODGE_SPEED
+		velocity.z = _dodge_dir.z * DODGE_SPEED
+	elif _stagger_timer > 0.0:
+		velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+		velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+	else:
+		var move_len: float = clampf(world_dir.length(), 0.0, 1.0)
+		var speed: float = BASE_WALK_SPEED * _speed_multiplier
+		if frame.sprint_active and move_len > 0.05 and not _is_blocking:
+			_is_sprinting = true
+			speed *= SPRINT_MULTIPLIER  # Sprinting consumes ZERO Stamina!
+		elif _is_blocking:
+			speed *= 0.55
+
+		var desired_vel: Vector3 = Vector3.ZERO
+		if move_len > 0.02:
+			var move_norm: Vector3 = world_dir.normalized()
+			desired_vel = move_norm * (speed * move_len)
+			if not _is_blocking:
+				_facing_dir = _facing_dir.slerp(move_norm, clampf(delta * 14.0, 0.0, 1.0)).normalized()
+
+		var accel: float = 16.0 if move_len > 0.02 else 14.0
+		velocity.x = lerpf(velocity.x, desired_vel.x, clampf(delta * accel, 0.0, 1.0))
+		velocity.z = lerpf(velocity.z, desired_vel.z, clampf(delta * accel, 0.0, 1.0))
+
+	# Add decaying knockback impulse
+	if _knockback_velocity.length_squared() > 0.01:
+		velocity.x += _knockback_velocity.x
+		velocity.z += _knockback_velocity.z
+		_knockback_velocity = _knockback_velocity.lerp(Vector3.ZERO, clampf(delta * 10.0, 0.0, 1.0))
+
+	_apply_gravity_and_slide(delta)
+
+	# Combat inputs (attacks & abilities) when not dodging/staggered
+	if _dodge_timer <= 0.0 and _stagger_timer <= 0.0:
+		if aim_dir.length_squared() > 0.04 and (frame.attack_just_pressed or frame.ability_1_just_pressed or frame.ability_2_just_pressed or frame.synergy_just_pressed):
+			_facing_dir = aim_dir.normalized()
+
+		var cast_origin: Vector3 = global_position + Vector3(0.0, 0.7, 0.0)
+		if frame.synergy_just_pressed:
+			synergy_requested.emit(self, cast_origin, _facing_dir)
+		elif frame.ability_1_just_pressed:
+			ability_triggered.emit(self, 0, cast_origin, _facing_dir)
+		elif frame.ability_2_just_pressed:
+			ability_triggered.emit(self, 1, cast_origin, _facing_dir)
+		elif frame.attack_just_pressed and _attack_cooldown_timer <= 0.0:
+			_perform_basic_attack(cast_origin)
+
+	_sync_visual_facing()
+	_update_visual(delta)
+
+
+func camera_relative_dir(axis: Vector2) -> Vector3:
+	if axis.length_squared() < 0.0001:
+		return Vector3.ZERO
+	var yaw: float = deg_to_rad(camera_yaw_deg)
+	var cam_right: Vector3 = Vector3(cos(yaw), 0.0, -sin(yaw)).normalized()
+	var cam_forward: Vector3 = Vector3(-sin(yaw), 0.0, -cos(yaw)).normalized()
+	var world_dir: Vector3 = cam_right * axis.x + cam_forward * (-axis.y)
+	if world_dir.length() > 1.0:
+		world_dir = world_dir.normalized()
+	return world_dir
+
+
+func _tick_timers(delta: float) -> void:
+	_dodge_timer = maxf(0.0, _dodge_timer - delta)
+	_dodge_cooldown_timer = maxf(0.0, _dodge_cooldown_timer - delta)
+	_invuln_timer = maxf(0.0, _invuln_timer - delta)
+	_parry_timer = maxf(0.0, _parry_timer - delta)
+	_stagger_timer = maxf(0.0, _stagger_timer - delta)
+	_attack_cooldown_timer = maxf(0.0, _attack_cooldown_timer - delta)
+	_stamina_regen_delay_timer = maxf(0.0, _stamina_regen_delay_timer - delta)
+	if _combo_reset_timer > 0.0:
+		_combo_reset_timer = maxf(0.0, _combo_reset_timer - delta)
+		if _combo_reset_timer <= 0.0:
+			_combo_step = 0
+
+
+func _regenerate_resources(delta: float) -> void:
+	var max_stam: float = profile.get_effective_max_stamina()
+	if _stamina_regen_delay_timer <= 0.0 and profile.stamina < max_stam:
+		profile.stamina = minf(max_stam, profile.stamina + STAMINA_REGEN_RATE * delta)
+	var max_mp: float = profile.get_effective_max_mana()
+	if profile.mana < max_mp:
+		profile.mana = minf(max_mp, profile.mana + MANA_REGEN_RATE * delta)
+
+
+func _apply_gravity_and_slide(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	elif velocity.y < 0.0:
+		velocity.y = -0.1
+	move_and_slide()
+
+
+func _perform_basic_attack(origin: Vector3) -> void:
+	var weapon_def: CombatTypes.WeaponDef = CombatTypes.get_weapon(profile.weapon_id)
+	var weapon_speed: float = weapon_def.attack_speed if weapon_def != null else 1.0
+	var speed_bonus: float = 1.0 + profile.get_attribute("attack_speed") * 0.04
+	_attack_cooldown_timer = 0.34 / maxf(0.5, weapon_speed * speed_bonus)
+	_combo_step = (_combo_step % 3) + 1
+	_combo_reset_timer = COMBO_RESET_TIME
+	if visual != null:
+		visual.play_attack(_combo_step)
+	EventBus.sfx_requested.emit("sword_swing", global_position)
+	basic_attack_triggered.emit(self, weapon_def, _combo_step, origin, _facing_dir)
+
+
+func _use_healing_potion() -> void:
+	if profile.potion_charges <= 0 or is_downed():
+		return
+	profile.potion_charges -= 1
+	var effective_max: float = profile.get_effective_max_hp()
+	var heal_amount: float = effective_max * POTION_HEAL_FRACTION
+	var actual_heal: float = minf(heal_amount, maxf(0.0, effective_max - profile.hp))
+	profile.hp = minf(effective_max, profile.hp + heal_amount)
+	EventBus.healing_applied.emit(actor_id, actual_heal if actual_heal > 0.0 else heal_amount, player_id, global_position + Vector3(0.0, 1.1, 0.0))
+	EventBus.sfx_requested.emit("potion", global_position)
+
+
+func _drop_item() -> void:
+	_drop_counter += 1
+	var drop_id: String = "drop_%d_%d" % [player_id, _drop_counter]
+	var item_data: Dictionary = {}
+	if not profile.inventory.is_empty():
+		var popped: Variant = profile.inventory.pop_back()
+		if popped is Dictionary:
+			item_data = (popped as Dictionary).duplicate(true)
+	else:
+		var pouch_gold: int = mini(5, profile.gold)
+		if pouch_gold > 0:
+			profile.gold -= pouch_gold
+		item_data = {
+			"id": "meadow_herb_pouch",
+			"name": "Adventurer's Pouch",
+			"type": "material",
+			"count": 1,
+			"gold": pouch_gold,
+		}
+	var drop_pos: Vector3 = global_position + _facing_dir * 0.9
+	EventBus.item_dropped.emit(drop_id, item_data, drop_pos, player_id)
+
+
+func _handle_interact(frame: PlayerInputFrame, delta: float) -> void:
+	var downed_ally: PlayerCharacter = _find_nearest_downed_teammate()
+	if downed_ally != null:
+		if frame.interact_held:
+			downed_ally.revive_progress = minf(1.0, downed_ally.revive_progress + delta / REVIVE_DURATION)
+			downed_ally.revive_progress_changed.emit(downed_ally, downed_ally.revive_progress)
+			if downed_ally.revive_progress >= 1.0:
+				downed_ally.revive_at_fraction(0.50, player_id)
+		else:
+			if downed_ally.revive_progress > 0.0:
+				downed_ally.revive_progress = maxf(0.0, downed_ally.revive_progress - delta * 0.75)
+				downed_ally.revive_progress_changed.emit(downed_ally, downed_ally.revive_progress)
+		return
+
+	if frame.interact_just_pressed:
+		var nearest_interactable: Node = _find_nearest_interactable()
+		if nearest_interactable != null and nearest_interactable.has_method("interact"):
+			nearest_interactable.call("interact", self)
+
+
+func _find_nearest_downed_teammate() -> PlayerCharacter:
+	if not is_inside_tree():
+		return null
+	var best: PlayerCharacter = null
+	var best_dist: float = INTERACT_RANGE
+	for node: Node in get_tree().get_nodes_in_group("players"):
+		if node == self or not (node is PlayerCharacter):
+			continue
+		var ally: PlayerCharacter = node as PlayerCharacter
+		if not ally.is_downed():
+			continue
+		var dist: float = global_position.distance_to(ally.global_position)
+		if dist <= best_dist:
+			best_dist = dist
+			best = ally
+	return best
+
+
+func _find_nearest_interactable() -> Node:
+	if not is_inside_tree():
+		return null
+	var best: Node = null
+	var best_dist: float = INTERACT_RANGE
+	for node: Node in get_tree().get_nodes_in_group("interactables"):
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		var node_3d: Node3D = node as Node3D
+		if not node_3d.visible:
+			continue
+		var dist: float = global_position.distance_to(node_3d.global_position)
+		if dist <= best_dist:
+			best_dist = dist
+			best = node
+	return best
+
+
+func revive_at_fraction(hp_fraction: float = 0.50, reviver_id: int = -1) -> void:
+	if profile == null:
+		return
+	profile.is_downed = false
+	profile.hp = maxf(1.0, profile.get_effective_max_hp() * clampf(hp_fraction, 0.1, 1.0))
+	revive_progress = 0.0
+	revive_progress_changed.emit(self, 0.0)
+	_invuln_timer = 1.0
+	EventBus.player_revived.emit(player_id, reviver_id)
+	EventBus.sfx_requested.emit("revive", global_position)
+
+
+func _sync_visual_facing() -> void:
+	if visual == null:
+		return
+	if _facing_dir.length_squared() > 0.001:
+		visual.rotation.y = atan2(-_facing_dir.x, -_facing_dir.z)
+
+
+func _update_visual(delta: float) -> void:
+	if visual == null:
+		return
+	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	visual.update_animation(delta, {
+		"speed_ratio": horiz_speed / BASE_WALK_SPEED,
+		"is_sprinting": _is_sprinting,
+		"is_blocking": _is_blocking,
+		"is_downed": is_downed(),
+	})
+
+
+# ---------------------------------------------------------------------------
+# Actor Combat Contract
+# ---------------------------------------------------------------------------
+
+func get_combat_stats() -> Dictionary:
+	if profile == null:
+		return {
+			"attributes": {},
+			"defense": 0.0,
+			"evasion": 0.0,
+			"crit_chance": 0.05,
+			"crit_damage": 0.0,
+			"attack_speed": 1.0,
+		}
+	return {
+		"attributes": profile.attributes,
+		"defense": profile.get_attribute("defense"),
+		"evasion": profile.get_attribute("evasion"),
+		"crit_chance": 0.05 + profile.get_attribute("critical_chance") * 0.02,
+		"crit_damage": profile.get_attribute("critical_damage") * 0.1,
+		"attack_speed": 1.0 + profile.get_attribute("attack_speed") * 0.04,
+	}
+
+
+func is_blocking() -> bool:
+	return not is_downed() and _is_blocking
+
+
+func is_parry_window() -> bool:
+	return not is_downed() and _is_blocking and _parry_timer > 0.0
+
+
+func is_invulnerable() -> bool:
+	return _invuln_timer > 0.0
+
+
+func is_downed() -> bool:
+	return profile != null and profile.is_downed
+
+
+func get_facing_dir() -> Vector3:
+	return _facing_dir
+
+
+func apply_damage_result(result: CombatTypes.DamageResult, _packet: CombatTypes.DamagePacket = null) -> void:
+	if profile == null or result == null:
+		return
+	if result.was_friendly_blocked or result.was_evaded or result.was_parried or is_downed():
+		return
+	if result.final_amount > 0.0:
+		profile.hp = maxf(0.0, profile.hp - result.final_amount)
+		if visual != null:
+			visual.play_hurt()
+		if profile.hp <= 0.0:
+			profile.hp = 0.0
+			profile.is_downed = true
+			revive_progress = 0.0
+			result.target_downed = true
+			EventBus.player_downed.emit(player_id)
+			if CoopSession.all_players_downed():
+				EventBus.party_wiped.emit(WorldState.get_respawn_position())
+
+
+func apply_heal(amount: float, source_player_id: int = -1) -> void:
+	if profile == null or amount <= 0.0 or is_downed():
+		return
+	var max_hp: float = profile.get_effective_max_hp()
+	var before: float = profile.hp
+	profile.hp = minf(max_hp, profile.hp + amount)
+	var gained: float = profile.hp - before
+	EventBus.healing_applied.emit(actor_id, gained if gained > 0.0 else amount, source_player_id, global_position + Vector3(0.0, 1.1, 0.0))
+
+
+func apply_stagger(duration: float) -> void:
+	_stagger_timer = maxf(_stagger_timer, duration)
+
+
+func apply_knockback(impulse: Vector3) -> void:
+	_knockback_velocity += Vector3(impulse.x, 0.0, impulse.z)
+
+
+func set_speed_multiplier(mult: float) -> void:
+	_speed_multiplier = clampf(mult, 0.15, 2.5)
+
+
+func set_confused(confused: bool) -> void:
+	_is_confused = confused
