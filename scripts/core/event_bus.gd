@@ -1,10 +1,11 @@
 extends Node
 ## Global typed event bus decoupling combat, world progression, UI/HUD,
-## audio, and co-op systems.
+## audio, crafting, housing, quests, and co-op systems.
 
 signal damage_dealt(target_id: int, packet: CombatTypes.DamagePacket, result: CombatTypes.DamageResult)
 signal healing_applied(target_id: int, amount: float, source_player_id: int, world_position: Vector3)
 signal synergy_triggered(synergy: CombatTypes.SynergyDef, player_ids: Array[int], world_position: Vector3)
+signal elemental_reaction_triggered(reaction: CombatTypes.ElementalReactionDef, world_position: Vector3, source_player_id: int)
 signal player_downed(player_id: int)
 signal player_revived(player_id: int, reviver_id: int)
 signal party_wiped(respawn_position: Vector3)
@@ -20,3 +21,16 @@ signal time_of_day_changed(hour: float)
 signal pause_toggled(paused: bool, source_player_id: int)
 signal notification_banner(title: String, subtitle: String, accent_color: Color)
 signal time_fast_forward_toggled(enabled: bool, time_scale: float)
+signal character_leveled_up(player_id: int, new_level: int, unspent_stat_points: int)
+signal ability_roll_ready(player_id: int, reason: String, pending_count: int)
+signal ability_upgraded(player_id: int, ability_id: String, new_level: int, is_final_form: bool)
+signal quest_updated(quest_id: String, status: String, progress: int, target: int)
+signal story_vote_started(vote_id: String, prompt: String, options: Array)
+signal story_vote_resolved(vote_id: String, winning_option: int, was_tie: bool)
+signal crafting_completed(player_id: int, recipe_id: String, item_data: Dictionary)
+signal home_updated(player_id: int, home_id: String, action: String)
+signal pvp_zone_changed(player_id: int, in_pvp_arena: bool)
+signal training_stats_updated(player_id: int, dps: float, total_damage: float, crit_count: int)
+signal save_completed(character_slot: int, is_auto: bool, success: bool)
+signal map_toggled(player_id: int, map_mode: String, is_open: bool)
+signal character_creation_completed(player_id: int, character_slot: int)

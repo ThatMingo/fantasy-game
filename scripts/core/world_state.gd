@@ -1,6 +1,7 @@
 extends Node
 ## Shared world state: Zone Main Objective progression, pending Ability Rolls,
-## Fast Travel Points & party respawn logic, Day/Night clock, and Difficulty.
+## Fast Travel Points & party respawn logic, Day/Night clock, Zone respawn &
+## boss tracking, PvP/Training bounds, and Difficulty.
 
 
 class FastTravelPointDef extends RefCounted:
@@ -34,7 +35,13 @@ var is_fast_forward: bool = false
 var difficulty: Terms.DifficultyMode = Terms.DifficultyMode.NORMAL
 var is_paused: bool = false
 var defeated_enemy_ids: Dictionary = {}
+var defeated_story_bosses: Dictionary = {}
+var enemy_zone_map: Dictionary = {}
+var zone_visit_counts: Dictionary = {}
 var active_drops: Dictionary = {}
+
+var pvp_arena_bounds: AABB = AABB(Vector3(-42.0, -2.0, -34.0), Vector3(20.0, 12.0, 20.0))
+var training_grounds_bounds: AABB = AABB(Vector3(17.0, -1.0, -14.0), Vector3(11.0, 8.0, 18.0))
 
 
 func _ready() -> void:
@@ -49,6 +56,9 @@ func reset_state() -> void:
 	main_objective_completed = false
 	pending_ability_rolls.clear()
 	defeated_enemy_ids.clear()
+	defeated_story_bosses.clear()
+	enemy_zone_map.clear()
+	zone_visit_counts.clear()
 	active_drops.clear()
 	time_of_day = 9.5
 	day_length_seconds = 360.0
@@ -56,6 +66,8 @@ func reset_state() -> void:
 	is_fast_forward = false
 	difficulty = Terms.DifficultyMode.NORMAL
 	is_paused = false
+	pvp_arena_bounds = AABB(Vector3(-42.0, -2.0, -34.0), Vector3(20.0, 12.0, 20.0))
+	training_grounds_bounds = AABB(Vector3(17.0, -1.0, -14.0), Vector3(11.0, 8.0, 18.0))
 	_register_default_fast_travel_points()
 
 
@@ -76,6 +88,14 @@ func _register_default_fast_travel_points() -> void:
 		Terms.SubzoneId.CARAVAN_CAMP,
 		Vector3(0.0, 0.0, 42.0),
 		1
+	)
+	register_fast_travel_point(
+		"riverside_camp",
+		"Riverside Camp",
+		Terms.ZoneId.SUNLIT_MEADOW,
+		Terms.SubzoneId.RIVERSIDE_CAMP,
+		Vector3(24.0, 0.0, 68.0),
+		2
 	)
 
 
@@ -148,6 +168,62 @@ func get_respawn_position(progress_order: int = 999) -> Vector3:
 	return Vector3.ZERO
 
 
+func register_enemy_zone(enemy_id: String, zone_id: Terms.ZoneId) -> void:
+	if not enemy_id.is_empty():
+		enemy_zone_map[enemy_id] = int(zone_id)
+
+
+func mark_story_boss_defeated(boss_id: String) -> void:
+	if not boss_id.is_empty():
+		defeated_story_bosses[boss_id] = true
+
+
+func is_story_boss_defeated(boss_id: String) -> bool:
+	return defeated_story_bosses.has(boss_id)
+
+
+func on_zone_left_and_reentered(zone_id: Terms.ZoneId) -> void:
+	var z_key: int = int(zone_id)
+	zone_visit_counts[z_key] = int(zone_visit_counts.get(z_key, 0)) + 1
+
+	var to_clear: Array[String] = []
+	for key: Variant in defeated_enemy_ids.keys():
+		var e_id: String = str(key)
+		if defeated_story_bosses.has(e_id):
+			continue
+		if enemy_zone_map.has(e_id):
+			if int(enemy_zone_map[e_id]) == z_key:
+				to_clear.append(e_id)
+		elif typeof(defeated_enemy_ids[key]) == TYPE_INT:
+			if int(defeated_enemy_ids[key]) == z_key:
+				to_clear.append(e_id)
+		elif zone_id != Terms.ZoneId.MAIN_ZONE:
+			to_clear.append(e_id)
+
+	for e_id: String in to_clear:
+		defeated_enemy_ids.erase(e_id)
+
+
+func set_pvp_arena_bounds(bounds: AABB) -> void:
+	pvp_arena_bounds = bounds
+
+
+func is_in_pvp_arena(world_pos: Vector3) -> bool:
+	return pvp_arena_bounds.has_point(world_pos)
+
+
+func set_training_grounds_bounds(bounds: AABB) -> void:
+	training_grounds_bounds = bounds
+
+
+func is_in_training_grounds(world_pos: Vector3) -> bool:
+	return training_grounds_bounds.has_point(world_pos)
+
+
+func can_change_difficulty(zone_id: Terms.ZoneId) -> bool:
+	return zone_id == Terms.ZoneId.MAIN_ZONE
+
+
 func set_main_objective_target(target: int) -> void:
 	main_objective_target = maxi(1, target)
 	main_objective_progress = clampi(main_objective_progress, 0, main_objective_target)
@@ -210,6 +286,7 @@ func award_ability_roll(player_id: int, reason: String = "Ability Roll") -> void
 		"awarded_at_hour": time_of_day,
 	})
 	pending_ability_rolls[player_id] = list
+	EventBus.ability_roll_ready.emit(player_id, reason, list.size())
 
 
 func get_pending_ability_roll_count(player_id: int) -> int:
