@@ -802,6 +802,7 @@ func _make_ability_packet(ability: CombatTypes.AbilityDef, profile: Variant, ori
 	pkt.crit_multiplier = CombatResolver.compute_crit_multiplier(pkt, stats)
 	pkt.source_ability_id = ability.id
 	pkt.hit_position = origin
+	pkt.allow_friendly_fire = bool(profile.get("is_in_pvp_arena")) if profile != null else false
 	return pkt
 
 

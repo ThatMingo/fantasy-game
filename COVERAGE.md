@@ -1,6 +1,6 @@
 # Feature Coverage Matrix
 
-Baseline coverage assessment against `design/gameplay-spec.md`, `design/multiplayer.md`, `design/housing.md`, and `design/settings.md` starting from commit `161bc8d`.
+Current implementation coverage assessment against `design/gameplay-spec.md`, `design/multiplayer.md`, `design/housing.md`, and `design/settings.md` (wired in `scripts/main.gd` and verified across 13 headless test suites).
 
 Status legend:
 - `done`: Implemented, wired into gameplay, and verified.
@@ -13,8 +13,8 @@ Status legend:
 
 | Section | Status | Implementation / Notes |
 |---|---|---|
-| Gameplay parameters | partial | `CoopSession` supports up to 4 players (`max_players = 4`), defaults to 2 local players; only `MAIN_ZONE` and `SUNLIT_MEADOW` playable so far (target: 45–90 min Main Story per Zone). |
-| First-time player experience | missing | `GameHUD` shows a static controls hint bar; no hybrid gameplay introduction or contextual tutorial hint flow. |
+| Gameplay parameters | partial | `CoopSession` supports 1–4 players (`max_players = 4`), wired through `CouchCameraRig` and `Main`; `MAIN_ZONE` and `SUNLIT_MEADOW` are playable (Zones 2–11 & live network transport pending). |
+| First-time player experience | partial | `GameHUD` provides toggleable `tutorial_hints_enabled` controls bar and `Main` starts `msq_1_road_to_meadow` naturally; dedicated guided onboarding sequence remains future polish. |
 | World and Zone structure — Main Zone | done | `MainZoneBuilder` + `MainZoneDistricts` build 5 seamless interconnected capital districts (Sunlit Plaza & Market Quarter, Canal & Artisan Terrace with twin bridges, Guildhall & Residential Quarter, Training Grounds & PvP Arena, Adventurers' Gate) with 16 lively animal NPCs, shops, workshops, Bank, Guilds, and Homes. |
 | World and Zone structure — Zone structure and pacing | partial | `WildZoneBuilder` builds expanded Guided-Open `SUNLIT_MEADOW` (`6` Subzones including `MOSSY_HOLLOW_CAVE` and `WHISPERING_ORCHARD`), `2` Fast Travel Points, secrets, and revisitable respawns; Story Arc 1 Zones 2–11 remain future content. |
 | World and Zone structure — World transportation and Fast Travel | done | Physical `fast_travel_wagon`s, `MapUI.open_fast_travel()` World Map travel selection (red player dot, discovered wagons only, caravan travel overlay), `ZoneManager` personal unlocks, and closest-unlocked respawn. |

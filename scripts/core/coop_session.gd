@@ -476,7 +476,7 @@ func award_personal_loot(player_id: int, item_data: Dictionary) -> bool:
 	if gold_amount > 0:
 		profile.gold += gold_amount
 	if xp_amount > 0:
-		profile.xp += xp_amount
+		_grant_xp_via_progression(profile, xp_amount)
 	var item_type: String = str(item_data.get("type", "gear"))
 	if item_type == "material":
 		var mat_id: String = str(item_data.get("id", "herb"))
@@ -491,6 +491,17 @@ func award_personal_loot(player_id: int, item_data: Dictionary) -> bool:
 		profile.inventory.append(item_data.duplicate(true))
 	EventBus.loot_picked_up.emit(player_id, item_data)
 	return true
+
+
+func _grant_xp_via_progression(profile: PlayerProfile, xp_amount: int) -> void:
+	if profile == null or xp_amount <= 0:
+		return
+	if ResourceLoader.exists("res://scripts/progression/character_progression.gd"):
+		var prog_script: GDScript = load("res://scripts/progression/character_progression.gd") as GDScript
+		if prog_script != null:
+			prog_script.call("grant_xp", profile, xp_amount)
+			return
+	profile.xp += xp_amount
 
 
 func switch_player_weapon(player_id: int) -> String:

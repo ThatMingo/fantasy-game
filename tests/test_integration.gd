@@ -249,6 +249,138 @@ func _run_tests() -> void:
 	event_bus.disconnect("healing_applied", heal_cb)
 	_assert(heal_events[0] == 1, "Single-target Mending Bloom emits EventBus.healing_applied exactly once")
 
+	# 10. Full-game systems, 7 UI overlays, XP leveling, PvP Arena, Training Grounds, & Elemental Reactions
+	for sys_prop: String in [
+		"elemental_interactions", "encounter_manager", "quest_manager", "group_vote_system",
+		"inventory_manager", "merchant_system", "save_manager", "ability_roll_system",
+		"passive_engine", "crafting_system", "stitching_shop", "housing_system",
+		"guild_system", "arena_training_system"
+	]:
+		_assert(main_node.get(sys_prop) != null, "Main scene wires system: " + sys_prop)
+
+	for ui_prop: String in [
+		"character_creation_ui", "ability_roll_ui", "inventory_shop_ui",
+		"dialogue_ui", "map_ui", "life_systems_ui", "settings_ui"
+	]:
+		_assert(main_node.get(ui_prop) != null, "Main scene attaches UI overlay: " + ui_prop)
+
+	var housing_sys: Variant = main_node.get("housing_system")
+	_assert(bool(housing_sys.call("owns_home", p0_prof, "starting_inn_room")), "P0 starts with Starting Home above the inn")
+
+	# XP routing through CharacterProgression.grant_xp()
+	var lvl_spy: Array[int] = [0]
+	var lvl_cb: Callable = func(_pid: int, new_lvl: int, _pts: int) -> void:
+		lvl_spy[0] = new_lvl
+	event_bus.connect("character_leveled_up", lvl_cb)
+	var lvl_before: int = int(p0_prof.get("level"))
+	var pts_before: int = int(p0_prof.get("unspent_stat_points"))
+	coop.call("award_personal_loot", 0, {"id": "quest_bonus", "type": "currency", "xp": 100})
+	event_bus.disconnect("character_leveled_up", lvl_cb)
+	_assert(int(p0_prof.get("level")) > lvl_before, "Gameplay XP routes through CharacterProgression.grant_xp() to level up")
+	_assert(int(p0_prof.get("unspent_stat_points")) > pts_before, "Leveling up grants unspent Stat Points")
+	_assert(lvl_spy[0] >= 2, "EventBus.character_leveled_up emitted on XP threshold")
+
+	# PvP Arena: friendly fire enabled inside bounds, disabled outside
+	var pvp_bounds: AABB = world_state.get("pvp_arena_bounds") as AABB
+	var pvp_center: Vector3 = pvp_bounds.position + pvp_bounds.size * 0.5
+	pvp_center.y = 0.2
+	p0.global_position = pvp_center + Vector3(0.0, 0.0, 0.4)
+	p1.global_position = p0.global_position + Vector3(0.0, 0.0, -1.2)
+	zone_mgr.call("update_player_location", 0, p0.global_position)
+	zone_mgr.call("update_player_location", 1, p1.global_position)
+	_assert(bool(p0_prof.get("is_in_pvp_arena")) and bool(p1_prof.get("is_in_pvp_arena")), "Entering PvP Arena sets is_in_pvp_arena=true")
+	var p1_pvp_hp_before: float = float(p1_prof.get("hp"))
+	await physics_frame
+	var pvp_atk: PlayerInputFrame = PlayerInputFrame.new()
+	pvp_atk.player_id = 0
+	pvp_atk.aim_axis = Vector2(1.0, -1.0)
+	pvp_atk.attack_just_pressed = true
+	p0.call("apply_input_frame", pvp_atk, 0.5)
+	await physics_frame
+	await physics_frame
+	_assert(float(p1_prof.get("hp")) < p1_pvp_hp_before, "PvP Arena allows friendly fire between party members")
+
+	p0.global_position = Vector3(-2.0, 0.2, -2.0)
+	p1.global_position = Vector3(2.0, 0.2, -2.0)
+	zone_mgr.call("update_player_location", 0, p0.global_position)
+	zone_mgr.call("update_player_location", 1, p1.global_position)
+	_assert(not bool(p0_prof.get("is_in_pvp_arena")), "Exiting PvP Arena restores friendly fire protection")
+
+	# Training Grounds DPS telemetry + Elemental Reaction (Water + Fire -> Steam Cloud)
+	var training_spy: Array[float] = [0.0]
+	var tr_cb: Callable = func(_pid: int, dps: float, _tot: float, _crits: int) -> void:
+		training_spy[0] = dps
+	event_bus.connect("training_stats_updated", tr_cb)
+
+	var react_spy: Array[String] = []
+	var rx_cb: Callable = func(reaction: CombatTypes.ElementalReactionDef, _pos: Vector3, _pid: int) -> void:
+		if reaction != null:
+			react_spy.append(reaction.id)
+	event_bus.connect("elemental_reaction_triggered", rx_cb)
+
+	var tg_bounds: AABB = world_state.get("training_grounds_bounds") as AABB
+	p0.global_position = tg_bounds.position + tg_bounds.size * 0.5
+	p0.global_position.y = 0.2
+	zone_mgr.call("update_player_location", 0, p0.global_position)
+	_assert(bool(p0_prof.get("is_in_training_grounds")), "Entering Training Grounds sets is_in_training_grounds=true")
+
+	var water_pkt: CombatTypes.DamagePacket = CombatTypes.DamagePacket.new()
+	water_pkt.attacker_id = 0
+	water_pkt.attacker_team = Terms.Team.PLAYERS
+	water_pkt.damage_type = Terms.DamageType.WATER
+	water_pkt.base_amount = 10.0
+	var water_res: CombatTypes.DamageResult = CombatTypes.DamageResult.new()
+	water_res.final_amount = 10.0
+	water_res.hit_position = dummy.global_position
+	event_bus.emit_signal("damage_dealt", dummy_actor_id, water_pkt, water_res)
+
+	var fire_pkt: CombatTypes.DamagePacket = CombatTypes.DamagePacket.new()
+	fire_pkt.attacker_id = 0
+	fire_pkt.attacker_team = Terms.Team.PLAYERS
+	fire_pkt.damage_type = Terms.DamageType.FIRE
+	fire_pkt.base_amount = 12.0
+	var fire_res: CombatTypes.DamageResult = CombatTypes.DamageResult.new()
+	fire_res.final_amount = 12.0
+	fire_res.hit_position = dummy.global_position
+	event_bus.emit_signal("damage_dealt", dummy_actor_id, fire_pkt, fire_res)
+
+	event_bus.disconnect("training_stats_updated", tr_cb)
+	event_bus.disconnect("elemental_reaction_triggered", rx_cb)
+	_assert(training_spy[0] > 0.0, "Training Grounds records hits and emits EventBus.training_stats_updated")
+	_assert("steam_cloud" in react_spy, "Water + Fire hits trigger Steam Cloud Elemental Reaction via Main")
+
+	# HUD menu signals open & close all UI overlays cleanly
+	var hud_node: CanvasLayer = main_node.get("hud") as CanvasLayer
+	hud_node.emit_signal("open_character_requested")
+	var char_ui: CanvasLayer = main_node.get("character_creation_ui") as CanvasLayer
+	_assert(char_ui.visible, "open_character_requested opens CharacterCreationUI")
+	char_ui.call("close_ui")
+
+	hud_node.emit_signal("open_abilities_requested")
+	var ab_ui: CanvasLayer = main_node.get("ability_roll_ui") as CanvasLayer
+	_assert(bool(ab_ui.call("is_open")), "open_abilities_requested opens AbilityRollUI")
+	ab_ui.call("close_ui")
+
+	hud_node.emit_signal("open_inventory_requested")
+	var inv_ui: CanvasLayer = main_node.get("inventory_shop_ui") as CanvasLayer
+	_assert(bool(inv_ui.call("is_open")), "open_inventory_requested opens InventoryShopUI")
+	inv_ui.call("close_ui")
+
+	hud_node.emit_signal("open_services_requested")
+	var life_ui: CanvasLayer = main_node.get("life_systems_ui") as CanvasLayer
+	_assert(bool(life_ui.call("is_open")), "open_services_requested opens LifeSystemsUI")
+	life_ui.call("close_ui")
+
+	hud_node.emit_signal("open_map_requested")
+	var m_ui: CanvasLayer = main_node.get("map_ui") as CanvasLayer
+	_assert(bool(m_ui.call("is_open")), "open_map_requested opens MapUI")
+	m_ui.call("close_map")
+
+	hud_node.emit_signal("open_settings_requested")
+	var set_ui: CanvasLayer = main_node.get("settings_ui") as CanvasLayer
+	_assert(bool(set_ui.call("is_open")), "open_settings_requested opens SettingsUI")
+	set_ui.call("close_settings")
+
 	# Clean up
 	event_bus.disconnect("damage_dealt", _on_damage_dealt)
 	main_node.queue_free()

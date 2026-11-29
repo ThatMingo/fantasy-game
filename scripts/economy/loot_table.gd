@@ -230,7 +230,15 @@ static func grant_loot_bundle(profile: RefCounted, bundle: Dictionary, inv_mgr: 
 	var xp: int = int(bundle.get("xp", 0))
 	var tokens: int = int(bundle.get("reroll_tokens", 0))
 	profile.set("gold", int(profile.get("gold")) + gold)
-	profile.set("xp", int(profile.get("xp")) + xp)
+	if xp > 0:
+		if ResourceLoader.exists("res://scripts/progression/character_progression.gd"):
+			var prog_script: GDScript = load("res://scripts/progression/character_progression.gd") as GDScript
+			if prog_script != null:
+				prog_script.call("grant_xp", profile, xp)
+			else:
+				profile.set("xp", int(profile.get("xp")) + xp)
+		else:
+			profile.set("xp", int(profile.get("xp")) + xp)
 	profile.set("reroll_tokens", int(profile.get("reroll_tokens")) + tokens)
 
 	var mats_added: Dictionary = {}

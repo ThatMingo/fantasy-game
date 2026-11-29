@@ -1,7 +1,9 @@
 extends Node3D
 ## Root playable game orchestrator wiring Main Zone, Sunlit Meadow, DayNightCycle,
-## ZoneManager, co-op PlayerCharacters, EnemyBase encounters, NPCs, Interactables,
-## Combat/AbilityRunner/Projectiles, CouchCameraRig, GameHUD, and AudioManager.
+## ZoneManager, co-op PlayerCharacters (1-4P), EnemyBase & EncounterManager,
+## ElementalInteractions, QuestManager, GroupVoteSystem, Economy/Crafting/Housing/
+## Stitching/Guild/ArenaTraining systems, CouchCameraRig, GameHUD, AudioManager,
+## and all 7 UI CanvasLayer overlays.
 
 var world_root: Node3D
 var day_night_cycle: DayNightCycle
@@ -9,6 +11,31 @@ var zone_manager: ZoneManager
 var camera_rig: CouchCameraRig
 var hud: GameHUD
 var audio_manager: AudioManager
+
+# Core gameplay systems
+var elemental_interactions: ElementalInteractions
+var encounter_manager: EncounterManager
+var quest_manager: QuestManager
+var group_vote_system: GroupVoteSystem
+var inventory_manager: InventoryManager
+var merchant_system: MerchantSystem
+var save_manager: SaveManager
+var ability_roll_system: AbilityRollSystem
+var passive_engine: PassiveAbilityEngine
+var crafting_system: CraftingSystem
+var stitching_shop: StitchingShop
+var housing_system: HousingSystem
+var guild_system: GuildSystem
+var arena_training_system: ArenaTrainingSystem
+
+# 7 UI CanvasLayer overlays
+var character_creation_ui: CharacterCreationUI
+var ability_roll_ui: AbilityRollUI
+var inventory_shop_ui: InventoryShopUI
+var dialogue_ui: DialogueUI
+var map_ui: MapUI
+var life_systems_ui: LifeSystemsUI
+var settings_ui: SettingsUI
 
 var players_container: Node3D
 var enemies_container: Node3D
@@ -24,16 +51,41 @@ var ability_runners: Dictionary = {}
 var actor_map: Dictionary = {}
 var _player_hitboxes: Dictionary = {}
 var _enemy_hitboxes: Dictionary = {}
+var _npc_specs: Dictionary = {}
+var _wild_data: Dictionary = {}
+var _main_data: Dictionary = {}
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_world_and_systems()
+	_attach_ui_overlays()
 	_connect_global_events()
 
 
 func _exit_tree() -> void:
 	_disconnect_global_events()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var kev: InputEventKey = event as InputEventKey
+	if not kev.pressed or kev.echo:
+		return
+	match kev.keycode:
+		KEY_C:
+			_on_hud_open_character()
+		KEY_V:
+			_on_hud_open_abilities()
+		KEY_B:
+			_on_hud_open_inventory()
+		KEY_H:
+			_on_hud_open_services()
+		KEY_M:
+			_on_hud_open_map()
+		KEY_F1:
+			_on_hud_open_settings()
 
 
 func _build_world_and_systems() -> void:
@@ -46,21 +98,30 @@ func _build_world_and_systems() -> void:
 	day_night_cycle.name = "DayNightCycle"
 	world_root.add_child(day_night_cycle)
 
-	var main_data: Dictionary = MainZoneBuilder.build(world_root)
-	var wild_data: Dictionary = WildZoneBuilder.build(world_root)
+	_main_data = MainZoneBuilder.build(world_root)
+	_wild_data = WildZoneBuilder.build(world_root)
 
-	_register_world_lights(main_data)
-	_register_world_lights(wild_data)
+	if _main_data.has("pvp_arena_bounds") and _main_data["pvp_arena_bounds"] is AABB:
+		WorldState.set_pvp_arena_bounds(_main_data["pvp_arena_bounds"] as AABB)
+	if _main_data.has("training_grounds_bounds") and _main_data["training_grounds_bounds"] is AABB:
+		WorldState.set_training_grounds_bounds(_main_data["training_grounds_bounds"] as AABB)
+
+	_register_world_lights(_main_data)
+	_register_world_lights(_wild_data)
 
 	zone_manager = ZoneManager.new()
 	zone_manager.name = "ZoneManager"
 	world_root.add_child(zone_manager)
 	zone_manager.bind_day_night_cycle(day_night_cycle)
 
-	var main_regions: Array[Dictionary] = main_data.get("subzone_regions", []) as Array[Dictionary]
-	var wild_regions: Array[Dictionary] = wild_data.get("subzone_regions", []) as Array[Dictionary]
+	var main_regions: Array[Dictionary] = _main_data.get("subzone_regions", []) as Array[Dictionary]
+	var wild_regions: Array[Dictionary] = _wild_data.get("subzone_regions", []) as Array[Dictionary]
 	zone_manager.register_subzone_regions(main_regions)
 	zone_manager.register_subzone_regions(wild_regions)
+	var wild_secrets: Array[Dictionary] = _wild_data.get("secret_markers", []) as Array[Dictionary]
+	zone_manager.register_secret_markers(wild_secrets)
+	if not zone_manager.zone_reentered.is_connected(_on_zone_reentered):
+		zone_manager.zone_reentered.connect(_on_zone_reentered)
 
 	players_container = Node3D.new()
 	players_container.name = "Players"
@@ -82,17 +143,47 @@ func _build_world_and_systems() -> void:
 	drops_container.name = "Drops"
 	world_root.add_child(drops_container)
 
-	_spawn_npcs(main_data.get("npc_spawns", []) as Array[Dictionary])
-	_spawn_npcs(wild_data.get("npc_spawns", []) as Array[Dictionary])
+	# Core gameplay systems
+	elemental_interactions = ElementalInteractions.new()
+	elemental_interactions.name = "ElementalInteractions"
+	world_root.add_child(elemental_interactions)
 
-	_spawn_interactables(main_data.get("interactable_spawns", []) as Array[Dictionary])
-	_spawn_interactables(wild_data.get("interactable_spawns", []) as Array[Dictionary])
+	encounter_manager = EncounterManager.new()
+	encounter_manager.name = "EncounterManager"
+	world_root.add_child(encounter_manager)
+	encounter_manager.set_spawn_parent(enemies_container)
 
-	_spawn_enemies(main_data.get("enemy_spawns", []) as Array[Dictionary])
-	_spawn_enemies(wild_data.get("enemy_spawns", []) as Array[Dictionary])
+	quest_manager = QuestManager.new()
+	group_vote_system = quest_manager.vote_system
 
-	var spawns: Array[Vector3] = main_data.get("player_spawns", []) as Array[Vector3]
+	inventory_manager = InventoryManager.new()
+	merchant_system = MerchantSystem.new()
+	save_manager = SaveManager.new()
+	ability_roll_system = AbilityRollSystem.new()
+	passive_engine = PassiveAbilityEngine.new()
+	crafting_system = CraftingSystem.new(inventory_manager)
+	stitching_shop = StitchingShop.new(inventory_manager)
+	housing_system = HousingSystem.new(inventory_manager)
+	guild_system = GuildSystem.new(inventory_manager)
+	arena_training_system = ArenaTrainingSystem.new()
+
+	_spawn_npcs(_main_data.get("npc_spawns", []) as Array[Dictionary])
+	_spawn_npcs(_wild_data.get("npc_spawns", []) as Array[Dictionary])
+
+	_spawn_interactables(_main_data.get("interactable_spawns", []) as Array[Dictionary])
+	_spawn_interactables(_wild_data.get("interactable_spawns", []) as Array[Dictionary])
+
+	_spawn_enemies(_main_data.get("enemy_spawns", []) as Array[Dictionary], Terms.ZoneId.MAIN_ZONE)
+	_spawn_enemies(_wild_data.get("enemy_spawns", []) as Array[Dictionary], Terms.ZoneId.SUNLIT_MEADOW)
+	_spawn_wild_hazards(_wild_data.get("hazard_markers", []) as Array[Dictionary])
+
+	var spawns: Array[Vector3] = _main_data.get("player_spawns", []) as Array[Vector3]
 	_spawn_players(spawns)
+
+	# Initialize Story Arc 1 Main Quest & ensure Starting Homes
+	quest_manager.start_quest("msq_1_road_to_meadow")
+	for p_prof: CoopSession.PlayerProfile in CoopSession.get_all_players():
+		housing_system.ensure_starting_home(p_prof)
 
 	camera_rig = CouchCameraRig.new()
 	camera_rig.name = "CouchCameraRig"
@@ -103,12 +194,7 @@ func _build_world_and_systems() -> void:
 	if vp != null and vp.world_3d != null:
 		camera_rig.set_world_3d(vp.world_3d)
 
-	var tracked: Array[Node3D] = []
-	for p: PlayerCharacter in player_nodes:
-		if p.profile != null and p.profile.is_local:
-			tracked.append(p)
-	camera_rig.set_tracked_targets(tracked)
-	camera_rig.snap_to_targets()
+	sync_camera_targets()
 
 	hud = GameHUD.new()
 	hud.name = "GameHUD"
@@ -119,6 +205,73 @@ func _build_world_and_systems() -> void:
 	audio_manager = AudioManager.new()
 	audio_manager.name = "AudioManager"
 	add_child(audio_manager)
+
+
+func _attach_ui_overlays() -> void:
+	character_creation_ui = CharacterCreationUI.new()
+	character_creation_ui.name = "CharacterCreationUI"
+	add_child(character_creation_ui)
+
+	ability_roll_ui = AbilityRollUI.new()
+	ability_roll_ui.name = "AbilityRollUI"
+	add_child(ability_roll_ui)
+	ability_roll_ui.setup(ability_roll_system, passive_engine)
+
+	inventory_shop_ui = InventoryShopUI.new()
+	inventory_shop_ui.name = "InventoryShopUI"
+	add_child(inventory_shop_ui)
+	inventory_shop_ui.set_managers(inventory_manager, merchant_system)
+
+	dialogue_ui = DialogueUI.new()
+	dialogue_ui.name = "DialogueUI"
+	add_child(dialogue_ui)
+
+	map_ui = MapUI.new()
+	map_ui.name = "MapUI"
+	add_child(map_ui)
+	map_ui.bind_systems(zone_manager, quest_manager, _wild_data)
+	if not map_ui.fast_travel_selected.is_connected(_on_map_fast_travel_selected):
+		map_ui.fast_travel_selected.connect(_on_map_fast_travel_selected)
+
+	life_systems_ui = LifeSystemsUI.new()
+	life_systems_ui.name = "LifeSystemsUI"
+	add_child(life_systems_ui)
+	life_systems_ui.set_systems(
+		crafting_system,
+		stitching_shop,
+		housing_system,
+		guild_system,
+		arena_training_system
+	)
+
+	settings_ui = SettingsUI.new()
+	settings_ui.name = "SettingsUI"
+	add_child(settings_ui)
+	if hud != null:
+		hud.set_settings_ui(settings_ui)
+		if not hud.open_character_requested.is_connected(_on_hud_open_character):
+			hud.open_character_requested.connect(_on_hud_open_character)
+		if not hud.open_abilities_requested.is_connected(_on_hud_open_abilities):
+			hud.open_abilities_requested.connect(_on_hud_open_abilities)
+		if not hud.open_inventory_requested.is_connected(_on_hud_open_inventory):
+			hud.open_inventory_requested.connect(_on_hud_open_inventory)
+		if not hud.open_map_requested.is_connected(_on_hud_open_map):
+			hud.open_map_requested.connect(_on_hud_open_map)
+		if not hud.open_services_requested.is_connected(_on_hud_open_services):
+			hud.open_services_requested.connect(_on_hud_open_services)
+		if not hud.open_settings_requested.is_connected(_on_hud_open_settings):
+			hud.open_settings_requested.connect(_on_hud_open_settings)
+
+
+func sync_camera_targets() -> void:
+	if camera_rig == null:
+		return
+	var tracked: Array[Node3D] = []
+	for p: PlayerCharacter in player_nodes:
+		if is_instance_valid(p) and p.profile != null and p.profile.is_local:
+			tracked.append(p)
+	camera_rig.set_tracked_targets(tracked)
+	camera_rig.snap_to_targets()
 
 
 func _register_world_lights(zone_data: Dictionary) -> void:
@@ -154,9 +307,15 @@ func _spawn_npcs(spawn_list: Array[Dictionary]) -> void:
 			mapped_role = "guild_steward"
 
 		var species: Terms.SpeciesId = int(spec.get("species", int(Terms.SpeciesId.BEAR))) as Terms.SpeciesId
-		var dialogue_str: String = str(spec.get("dialogue", ""))
 		var lines: Array[String] = []
-		if not dialogue_str.is_empty():
+		var raw_lines: Variant = spec.get("dialogue_lines", [])
+		if raw_lines is Array:
+			for l_val: Variant in raw_lines as Array:
+				var line_str: String = str(l_val)
+				if not line_str.is_empty():
+					lines.append(line_str)
+		var dialogue_str: String = str(spec.get("dialogue", ""))
+		if lines.is_empty() and not dialogue_str.is_empty():
 			lines.append(dialogue_str)
 
 		npc.name = "NPC_" + npc_id
@@ -164,6 +323,7 @@ func _spawn_npcs(spawn_list: Array[Dictionary]) -> void:
 		npc.rotation.y = float(spec.get("facing_yaw", 0.0))
 		npcs_container.add_child(npc)
 		npc.configure(npc_id, npc_name, mapped_role, species, lines)
+		_npc_specs[npc_id] = spec.duplicate(true)
 		npc_nodes.append(npc)
 
 
@@ -189,6 +349,7 @@ func _spawn_interactables(spawn_list: Array[Dictionary]) -> void:
 		item_node.position = spec.get("position", Vector3.ZERO) as Vector3
 		interactables_container.add_child(item_node)
 		item_node.configure(item_type, item_id, loot, ft_id)
+		item_node.set_meta("spec", spec.duplicate(true))
 
 		if item_type == "training_dummy":
 			var hurtbox: Hurtbox = Hurtbox.new()
@@ -206,55 +367,93 @@ func _spawn_interactables(spawn_list: Array[Dictionary]) -> void:
 			if not item_node.fast_travel_requested.is_connected(_on_fast_travel_requested):
 				item_node.fast_travel_requested.connect(_on_fast_travel_requested)
 
+		if not item_node.interacted.is_connected(_on_interactable_interacted):
+			item_node.interacted.connect(_on_interactable_interacted)
+
 		interactable_nodes.append(item_node)
 
 
-func _spawn_enemies(spawn_list: Array[Dictionary]) -> void:
+func _spawn_wild_hazards(hazard_markers: Array[Dictionary]) -> void:
+	if encounter_manager == null:
+		return
+	for h_spec: Dictionary in hazard_markers:
+		var h_id: String = str(h_spec.get("id", "hazard"))
+		var h_type: String = str(h_spec.get("hazard_type", "bramble_patch"))
+		var h_pos: Vector3 = h_spec.get("position", Vector3.ZERO) as Vector3
+		var h_rad: float = float(h_spec.get("radius", 2.6))
+		encounter_manager.spawn_environmental_hazard(h_id, h_type, h_pos, h_rad, Terms.ZoneId.SUNLIT_MEADOW)
+
+
+func _spawn_enemies(spawn_list: Array[Dictionary], zone_id: Terms.ZoneId = Terms.ZoneId.SUNLIT_MEADOW) -> void:
 	for spec: Dictionary in spawn_list:
 		var e_id: String = str(spec.get("id", ""))
-		if not e_id.is_empty() and WorldState.defeated_enemy_ids.has(e_id):
+		var is_story_boss: bool = bool(spec.get("is_story_boss", false))
+		var is_practice: bool = bool(spec.get("is_practice_enemy", false))
+		if is_story_boss and WorldState.is_story_boss_defeated(e_id):
 			continue
+		if not is_practice and not e_id.is_empty() and WorldState.defeated_enemy_ids.has(e_id):
+			continue
+
+		if not e_id.is_empty():
+			WorldState.register_enemy_zone(e_id, zone_id)
 
 		var enemy: EnemyBase = EnemyBase.new()
 		var e_type: String = str(spec.get("enemy_type", "bramble_slime"))
 		var is_obj: bool = bool(spec.get("is_objective_target", false))
+		var is_elite: bool = bool(spec.get("is_elite", false))
 
 		enemy.name = "Enemy_" + (e_id if not e_id.is_empty() else e_type)
 		enemy.enemy_type = e_type
 		enemy.enemy_id = e_id
 		enemy.is_objective_target = is_obj
+		enemy.is_story_boss = is_story_boss
 		enemy.position = spec.get("position", Vector3.ZERO) as Vector3
+		if is_practice:
+			enemy.set_meta("is_practice_enemy", true)
 		enemies_container.add_child(enemy)
-		enemy.configure(e_type, e_id, is_obj)
+		enemy.configure(e_type, e_id, is_obj, is_elite)
 
 		if not is_instance_valid(enemy) or enemy.is_queued_for_deletion():
 			continue
 
+		_wire_enemy_node(enemy)
+
+
+func _wire_enemy_node(enemy: EnemyBase) -> void:
+	if enemy == null or not is_instance_valid(enemy):
+		return
+	if enemy.get_node_or_null("Hurtbox") == null:
 		var hurtbox: Hurtbox = Hurtbox.new()
 		hurtbox.name = "Hurtbox"
 		enemy.add_child(hurtbox)
 		hurtbox.set_owner_actor(enemy)
-		var h_radius: float = 0.85 if e_type == "briar_warden" else 0.58
-		var h_height: float = 1.9 if e_type == "briar_warden" else 1.35
+		var h_radius: float = 0.85 if enemy.enemy_type == "briar_warden" else 0.58
+		var h_height: float = 1.9 if enemy.enemy_type == "briar_warden" else 1.35
 		hurtbox.configure_shape(h_radius, h_height, Vector3(0.0, h_height * 0.5, 0.0))
 
+	if enemy.get_node_or_null("StatusComponent") == null:
 		var status_comp: StatusComponent = StatusComponent.new()
 		status_comp.name = "StatusComponent"
 		enemy.add_child(status_comp)
 		status_comp.set_owner_actor(enemy)
 
-		var hitbox: Hitbox = Hitbox.new()
+	var hitbox: Hitbox = enemy.get_node_or_null("EnemyHitbox") as Hitbox
+	if hitbox == null:
+		hitbox = Hitbox.new()
 		hitbox.name = "EnemyHitbox"
 		enemy.add_child(hitbox)
 		hitbox.set_owner_actor(enemy)
 
-		if not enemy.enemy_attack_triggered.is_connected(_on_enemy_attack_triggered):
-			enemy.enemy_attack_triggered.connect(_on_enemy_attack_triggered)
-		if not enemy.enemy_defeated.is_connected(_on_enemy_defeated):
-			enemy.enemy_defeated.connect(_on_enemy_defeated)
+	if not enemy.enemy_attack_triggered.is_connected(_on_enemy_attack_triggered):
+		enemy.enemy_attack_triggered.connect(_on_enemy_attack_triggered)
+	if not enemy.enemy_defeated.is_connected(_on_enemy_defeated):
+		enemy.enemy_defeated.connect(_on_enemy_defeated)
+	if not enemy.reinforcement_wave_requested.is_connected(_on_boss_reinforcement_requested):
+		enemy.reinforcement_wave_requested.connect(_on_boss_reinforcement_requested)
 
-		_enemy_hitboxes[enemy.actor_id] = hitbox
-		actor_map[enemy.actor_id] = enemy
+	_enemy_hitboxes[enemy.actor_id] = hitbox
+	actor_map[enemy.actor_id] = enemy
+	if not (enemy in enemy_nodes):
 		enemy_nodes.append(enemy)
 
 
@@ -312,6 +511,10 @@ func _connect_global_events() -> void:
 		EventBus.party_wiped.connect(_on_party_wiped)
 	if not EventBus.pause_toggled.is_connected(_on_pause_toggled):
 		EventBus.pause_toggled.connect(_on_pause_toggled)
+	if not EventBus.damage_dealt.is_connected(_on_damage_dealt):
+		EventBus.damage_dealt.connect(_on_damage_dealt)
+	if not EventBus.objective_updated.is_connected(_on_objective_updated):
+		EventBus.objective_updated.connect(_on_objective_updated)
 
 
 func _disconnect_global_events() -> void:
@@ -321,6 +524,10 @@ func _disconnect_global_events() -> void:
 		EventBus.party_wiped.disconnect(_on_party_wiped)
 	if EventBus.pause_toggled.is_connected(_on_pause_toggled):
 		EventBus.pause_toggled.disconnect(_on_pause_toggled)
+	if EventBus.damage_dealt.is_connected(_on_damage_dealt):
+		EventBus.damage_dealt.disconnect(_on_damage_dealt)
+	if EventBus.objective_updated.is_connected(_on_objective_updated):
+		EventBus.objective_updated.disconnect(_on_objective_updated)
 
 
 func _physics_process(_delta: float) -> void:
@@ -363,7 +570,7 @@ func _on_player_basic_attack(
 	packet.base_amount = w_def.base_damage * (1.28 if combo_step == 3 else 1.0)
 	packet.crit_chance = float(stats.get("crit_chance", 0.05))
 	packet.crit_multiplier = 2.0 + float(stats.get("crit_damage", 0.0))
-	packet.allow_friendly_fire = false
+	packet.allow_friendly_fire = player.profile.is_in_pvp_arena if player.profile != null else false
 
 	if w_def.combat_category == Terms.CombatCategory.MELEE:
 		var hitbox: Hitbox = _player_hitboxes.get(player.player_id, null) as Hitbox
@@ -415,6 +622,45 @@ func _on_player_synergy_requested(
 	var runner: AbilityRunner = ability_runners.get(player.player_id, null) as AbilityRunner
 	if runner != null:
 		runner.trigger_synergy(origin, facing)
+
+
+func _on_damage_dealt(
+	target_id: int,
+	packet: CombatTypes.DamagePacket,
+	result: CombatTypes.DamageResult
+) -> void:
+	if result == null or packet == null:
+		return
+	var target_actor: Node3D = actor_map.get(target_id, null) as Node3D
+
+	# Training Grounds risk-free protection: player HP never drops below 1.0 or enters Downed
+	if target_actor is PlayerCharacter:
+		var target_player: PlayerCharacter = target_actor as PlayerCharacter
+		if target_player.profile != null and target_player.profile.is_in_training_grounds and arena_training_system != null:
+			arena_training_system.apply_training_damage(target_player.profile, 0.0)
+
+	# Training Grounds live DPS & crit telemetry
+	if packet.attacker_team == Terms.Team.PLAYERS and result.final_amount > 0.0 and arena_training_system != null:
+		var atk_prof: CoopSession.PlayerProfile = CoopSession.get_player(packet.attacker_id)
+		var is_dummy_or_practice: bool = false
+		if target_actor is Interactable and (target_actor as Interactable).interactable_type == "training_dummy":
+			is_dummy_or_practice = true
+		elif target_actor != null and target_actor.has_meta("is_practice_enemy"):
+			is_dummy_or_practice = true
+		if (atk_prof != null and atk_prof.is_in_training_grounds) or is_dummy_or_practice:
+			arena_training_system.record_hit(packet.attacker_id, result.final_amount, result.was_crit)
+
+	# Elemental Interactions (meaningful, optional reactions across Fire/Water/Ice/Earth/Wind/Lightning)
+	if target_actor != null and not packet.is_healing and result.final_amount > 0.0 and elemental_interactions != null:
+		if packet.source_ability_id != "elemental_reaction" and not packet.source_ability_id.begins_with("reaction_"):
+			elemental_interactions.process_hit(
+				target_actor,
+				packet.damage_type,
+				packet.attacker_id,
+				result.hit_position,
+				packet.attacker_team,
+				packet.allow_friendly_fire
+			)
 
 
 func _on_enemy_attack_triggered(
@@ -474,6 +720,23 @@ func _on_enemy_attack_triggered(
 		CombatVFX.spawn_slash_arc(world_root, enemy.global_position, flat_facing, vfx_color, radius)
 
 
+func _on_boss_reinforcement_requested(enemy_node: Node3D, wave_specs: Array) -> void:
+	if encounter_manager == null:
+		return
+	var origin: Vector3 = enemy_node.global_position if enemy_node != null else Vector3.ZERO
+	var wave_id: String = "boss_wave_%d" % Time.get_ticks_msec()
+	var typed_specs: Array[Dictionary] = []
+	for s_val: Variant in wave_specs:
+		if s_val is Dictionary:
+			var s_dict: Dictionary = (s_val as Dictionary).duplicate(true)
+			if not s_dict.has("position"):
+				s_dict["position"] = origin + Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
+			typed_specs.append(s_dict)
+	var spawned: Array[EnemyBase] = encounter_manager.trigger_reinforcement_wave(wave_id, typed_specs, Terms.ZoneId.SUNLIT_MEADOW)
+	for en: EnemyBase in spawned:
+		_wire_enemy_node(en)
+
+
 func _on_enemy_defeated(
 	enemy_node: Node3D,
 	enemy_id: String,
@@ -485,6 +748,10 @@ func _on_enemy_defeated(
 		actor_map.erase(enemy.actor_id)
 		_enemy_hitboxes.erase(enemy.actor_id)
 		enemy_nodes.erase(enemy)
+		if enemy.is_story_boss and not enemy_id.is_empty():
+			WorldState.mark_story_boss_defeated(enemy_id)
+		if enemy.has_meta("is_practice_enemy") and not enemy_id.is_empty():
+			WorldState.defeated_enemy_ids.erase(enemy_id)
 		if enemy.enemy_type == "briar_warden":
 			var trophy: Dictionary = {
 				"id": "briar_warden_crest",
@@ -494,6 +761,69 @@ func _on_enemy_defeated(
 				"gold": 20,
 			}
 			_spawn_dropped_item("drop_boss_" + enemy_id, trophy, world_pos + Vector3(0.0, 0.0, 0.8))
+
+
+func _on_zone_reentered(zone_id: Terms.ZoneId) -> void:
+	if zone_id != Terms.ZoneId.SUNLIT_MEADOW:
+		return
+	var wild_spawns: Array[Dictionary] = _wild_data.get("enemy_spawns", []) as Array[Dictionary]
+	_spawn_enemies(wild_spawns, Terms.ZoneId.SUNLIT_MEADOW)
+
+
+func _on_objective_updated(
+	_objective_id: String,
+	_title: String,
+	progress: int,
+	target: int,
+	_completed: bool
+) -> void:
+	if quest_manager != null:
+		quest_manager.sync_world_main_objective(progress, target)
+
+
+func _on_interactable_interacted(interactable: Node3D, player: PlayerCharacter) -> void:
+	if interactable == null or player == null:
+		return
+	var pid: int = player.player_id
+	var prof: CoopSession.PlayerProfile = player.profile if player.profile != null else CoopSession.get_player(pid)
+	var cur_zone: Terms.ZoneId = prof.current_zone if prof != null else Terms.ZoneId.MAIN_ZONE
+	var itype: String = str(interactable.get("interactable_type"))
+	match itype:
+		"bank_chest":
+			if inventory_shop_ui != null:
+				inventory_shop_ui.open_ui(prof, 3, "main_zone_merchant", cur_zone)
+		"species_mirror":
+			if character_creation_ui != null:
+				character_creation_ui.open_species_shop(pid)
+		"crafting_anvil":
+			if life_systems_ui != null:
+				life_systems_ui.open_ui(prof, 0, cur_zone)
+		"stitching_counter":
+			if life_systems_ui != null:
+				life_systems_ui.open_ui(prof, 1, cur_zone)
+		"home_door":
+			if life_systems_ui != null:
+				life_systems_ui.open_ui(prof, 2, cur_zone)
+		"guild_board":
+			if life_systems_ui != null:
+				life_systems_ui.open_ui(prof, 3, cur_zone)
+		"quest_object":
+			if quest_manager != null:
+				quest_manager.start_quest("sq_lost_crate")
+				quest_manager.advance_objective("sq_lost_crate", "recover_crates", 1)
+		"quest_monument":
+			if quest_manager != null:
+				quest_manager.start_quest("sq_mossy_relic")
+				quest_manager.advance_objective("sq_mossy_relic", "find_relic", 1)
+		"story_monument":
+			if quest_manager != null and dialogue_ui != null:
+				var vote_state: Dictionary = quest_manager.start_story_choice_vote("msq_2_briar_overlook")
+				if not vote_state.is_empty():
+					dialogue_ui.open_story_vote(
+						quest_manager.vote_system,
+						"Overlook Shrine",
+						str(vote_state.get("prompt", "Decide the fate of the Briar Shrine:"))
+					)
 
 
 func _on_item_dropped(drop_id: String, item_data: Dictionary, world_position: Vector3, _dropper_id: int) -> void:
@@ -509,7 +839,18 @@ func _spawn_dropped_item(drop_id: String, item_data: Dictionary, world_position:
 	interactable_nodes.append(drop_node)
 
 
-func _on_fast_travel_requested(_player: PlayerCharacter, _destination_point_id: String, destination_pos: Vector3) -> void:
+func _on_fast_travel_requested(player: PlayerCharacter, _destination_point_id: String, destination_pos: Vector3) -> void:
+	if map_ui != null and player != null:
+		map_ui.open_fast_travel(player.player_id)
+		return
+	_teleport_party_to(destination_pos)
+
+
+func _on_map_fast_travel_selected(_player_id: int, _point_id: String, target_position: Vector3) -> void:
+	_teleport_party_to(target_position)
+
+
+func _teleport_party_to(destination_pos: Vector3) -> void:
 	for i: int in range(player_nodes.size()):
 		var p: PlayerCharacter = player_nodes[i]
 		if not is_instance_valid(p):
@@ -542,6 +883,50 @@ func _on_party_wiped(respawn_position: Vector3) -> void:
 
 func _on_pause_toggled(paused: bool, _source_player_id: int) -> void:
 	get_tree().paused = paused
+
+
+func _on_hud_open_character() -> void:
+	if character_creation_ui == null:
+		return
+	var p0: CoopSession.PlayerProfile = CoopSession.get_player(0)
+	if p0 != null and p0.current_zone == Terms.ZoneId.MAIN_ZONE:
+		character_creation_ui.open_stat_redistribution(0)
+	else:
+		character_creation_ui.open_creation(CoopSession.get_player_count())
+
+
+func _on_hud_open_abilities() -> void:
+	if ability_roll_ui == null:
+		return
+	if WorldState.get_pending_ability_roll_count(0) > 0:
+		ability_roll_ui.open_roll_modal(0)
+	else:
+		ability_roll_ui.open_library_tab(0)
+
+
+func _on_hud_open_inventory() -> void:
+	if inventory_shop_ui != null:
+		var p0: CoopSession.PlayerProfile = CoopSession.get_player(0)
+		var cur_zone: Terms.ZoneId = p0.current_zone if p0 != null else Terms.ZoneId.MAIN_ZONE
+		inventory_shop_ui.open_ui(p0, 0, "main_zone_merchant", cur_zone)
+
+
+func _on_hud_open_map() -> void:
+	if map_ui != null:
+		var couch_only: bool = CoopSession.get_local_players().size() == CoopSession.get_player_count()
+		map_ui.open_map(0, "zone", couch_only)
+
+
+func _on_hud_open_services() -> void:
+	if life_systems_ui != null:
+		var p0: CoopSession.PlayerProfile = CoopSession.get_player(0)
+		var cur_zone: Terms.ZoneId = p0.current_zone if p0 != null else Terms.ZoneId.MAIN_ZONE
+		life_systems_ui.open_ui(p0, 0, cur_zone)
+
+
+func _on_hud_open_settings() -> void:
+	if settings_ui != null:
+		settings_ui.open_settings()
 
 
 func get_player_node(player_id: int) -> PlayerCharacter:
