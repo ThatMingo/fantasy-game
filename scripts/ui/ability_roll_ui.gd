@@ -54,6 +54,7 @@ var _swap_title_label: Label
 var _swap_desc_label: Label
 var _swap_buttons_box: VBoxContainer
 var _swap_keep_btn: Button
+var _prompt_bar: HBoxContainer
 
 
 func _init() -> void:
@@ -65,6 +66,23 @@ func _init() -> void:
 func _ready() -> void:
 	_ensure_systems()
 	_build_ui_if_needed()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if is_swap_modal_visible():
+			keep_current_loadout()
+		else:
+			close_ui()
+		get_viewport().set_input_as_handled()
+		return
+	if not is_swap_modal_visible():
+		if event.is_action_pressed("ui_tab_prev") or event.is_action_pressed("ui_tab_next"):
+			_active_tab = "library" if _active_tab == "roll" else "roll"
+			_refresh_all()
+			get_viewport().set_input_as_handled()
 
 
 func setup(p_roll_system: AbilityRollSystem = null, p_passive_engine: PassiveAbilityEngine = null) -> void:
@@ -335,12 +353,21 @@ func _build_ui_if_needed() -> void:
 
 	_library_scroll = ScrollContainer.new()
 	_library_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_library_scroll.follow_focus = true
 	_library_view.add_child(_library_scroll)
 
 	_library_list = VBoxContainer.new()
 	_library_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_library_list.add_theme_constant_override("separation", 6)
 	_library_scroll.add_child(_library_list)
+
+	_prompt_bar = ControllerUIHelper.build_prompt_bar([
+		{"action": "ui_nav", "label": "Navigate"},
+		{"action": "ui_accept", "label": "Select"},
+		{"action": "ui_tabs", "label": "Switch Tab"},
+		{"action": "ui_cancel", "label": "Close"},
+	])
+	root_vbox.add_child(_prompt_bar)
 
 	# One-time New-Ability Swap Modal
 	_swap_modal = PanelContainer.new()
@@ -466,6 +493,29 @@ func _refresh_all() -> void:
 
 	_refresh_roll_view(profile)
 	_refresh_library_view(profile)
+	_apply_controller_focus()
+
+
+func _apply_controller_focus() -> void:
+	if not visible or not is_inside_tree():
+		return
+	if is_swap_modal_visible():
+		ControllerUIHelper.grab_first_focus(_swap_modal)
+		return
+	ControllerUIHelper.apply_focus_visuals_recursive(_main_panel)
+	if _active_tab == "roll":
+		for card: Dictionary in _roll_cards:
+			var panel: PanelContainer = card["panel"] as PanelContainer
+			var btn: Button = card["choose_button"] as Button
+			if panel.visible and btn != null and not btn.disabled:
+				btn.grab_focus()
+				btn.call_deferred("grab_focus")
+				return
+		ControllerUIHelper.grab_first_focus(_main_panel)
+	else:
+		ControllerUIHelper.grab_first_focus(_library_view)
+		if _library_list.get_child_count() == 0:
+			ControllerUIHelper.grab_first_focus(_main_panel)
 
 
 func _refresh_roll_view(profile: Variant) -> void:
@@ -659,6 +709,8 @@ func _show_swap_modal(profile: Variant, ability_id: String) -> void:
 		_swap_buttons_box.add_child(btn)
 
 	_swap_modal.visible = true
+	if is_inside_tree():
+		ControllerUIHelper.grab_first_focus(_swap_modal)
 
 
 func _make_panel_style(border_color: Color, bg_color: Color, margin: float = 10.0) -> StyleBoxFlat:

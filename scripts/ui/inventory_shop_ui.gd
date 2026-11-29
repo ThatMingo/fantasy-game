@@ -41,7 +41,9 @@ var _gold_label: Label
 var _status_label: Label
 var _tab_buttons: Array[Button] = []
 var _content_box: VBoxContainer
+var _scroll: ScrollContainer
 var _close_btn: Button
+var _prompt_bar: HBoxContainer
 
 
 func _init() -> void:
@@ -54,6 +56,23 @@ func _ready() -> void:
 	visible = _is_open
 	if _is_open:
 		refresh_ui()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _is_open or not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		close_ui()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_tab_prev"):
+		var prev_idx: int = (_current_tab - 1 + 4) % 4 if ControllerUIHelper.should_wrap_focus() else maxi(0, _current_tab - 1)
+		select_tab(prev_idx)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_tab_next"):
+		var next_idx: int = (_current_tab + 1) % 4 if ControllerUIHelper.should_wrap_focus() else mini(3, _current_tab + 1)
+		select_tab(next_idx)
+		get_viewport().set_input_as_handled()
 
 
 func _get_coop() -> Node:
@@ -183,15 +202,16 @@ func _build_shell() -> void:
 		_tab_buttons.append(btn)
 
 	# Scrollable body
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	outer_vbox.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.follow_focus = true
+	outer_vbox.add_child(_scroll)
 
 	_content_box = VBoxContainer.new()
 	_content_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content_box.add_theme_constant_override("separation", 8)
-	scroll.add_child(_content_box)
+	_scroll.add_child(_content_box)
 
 	# Footer status line
 	_status_label = Label.new()
@@ -199,6 +219,14 @@ func _build_shell() -> void:
 	_status_label.add_theme_font_size_override("font_size", 13)
 	_status_label.add_theme_color_override("font_color", COLOR_GOOD)
 	outer_vbox.add_child(_status_label)
+
+	_prompt_bar = ControllerUIHelper.build_prompt_bar([
+		{"action": "ui_nav", "label": "Navigate"},
+		{"action": "ui_accept", "label": "Select"},
+		{"action": "ui_tabs", "label": "Switch Tab"},
+		{"action": "ui_cancel", "label": "Close"},
+	])
+	outer_vbox.add_child(_prompt_bar)
 
 
 func _clear_content() -> void:
@@ -244,6 +272,21 @@ func refresh_ui() -> void:
 			_build_merchant_tab()
 		TabIndex.BANK:
 			_build_bank_tab()
+	_apply_controller_focus()
+
+
+func _apply_controller_focus() -> void:
+	if not _is_open or not is_inside_tree():
+		return
+	ControllerUIHelper.apply_focus_visuals_recursive(_main_panel)
+	var tab_controls: Array[Control] = []
+	for tb: Button in _tab_buttons:
+		tab_controls.append(tb)
+	ControllerUIHelper.wire_focus_chain(tab_controls, ControllerUIHelper.should_wrap_focus(), false)
+	var content_focus: Control = ControllerUIHelper.grab_first_focus(_content_box)
+	if content_focus == null and _current_tab < _tab_buttons.size():
+		_tab_buttons[_current_tab].grab_focus()
+		_tab_buttons[_current_tab].call_deferred("grab_focus")
 
 
 func _build_equipment_and_bag_tab() -> void:

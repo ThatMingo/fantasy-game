@@ -1,9 +1,45 @@
 class_name WildZoneBuilder
 extends RefCounted
-## Builds the Guided-Open Sunlit Meadow Zone (Z = +20..+142, X = -52..+52) with
+## Builds the Guided-Open Sunlit Meadow Zone (Z = +20..+142, X = -52..+52) using
+## Kenney 3D models (Mini Forest, Mini Dungeon, Mini Arena, Castle Kit,
+## Fantasy Town Kit, Food Kit, Platformer Kit):
 ## 6 distinct Subzones (Caravan Camp, Whispering Orchard, Collapsed Statue,
 ## Mossy Hollow Cave, Riverside Camp, Briar Overlook), 2 Fast Travel wagons,
 ## hidden secrets, environmental hazards, and encounter markers.
+
+const PACK_FOREST: String = "mini-forest"
+const PACK_DUNGEON: String = "mini-dungeon"
+const PACK_ARENA: String = "mini-arena"
+const PACK_CASTLE: String = "castle"
+const PACK_TOWN: String = "fantasy-town"
+const PACK_FOOD: String = "food"
+const PACK_PLATFORMER: String = "platformer"
+
+static var _meadow_grass_mat: StandardMaterial3D = null
+
+
+static func _make_meadow_grass_material() -> StandardMaterial3D:
+	if _meadow_grass_mat != null:
+		return _meadow_grass_mat
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGB8)
+	var base: Color = Color(0.38, 0.65, 0.30)
+	img.fill(base)
+	for y: int in range(128):
+		for x: int in range(128):
+			var n: int = ((x * 73 + y * 139) ^ (x * 19 - y * 43)) & 31
+			if n < 5:
+				img.set_pixel(x, y, Color(0.34, 0.59, 0.27))
+			elif n > 27:
+				img.set_pixel(x, y, Color(0.43, 0.70, 0.33))
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.uv1_scale = Vector3(0.28, 0.28, 0.28)
+	mat.uv1_triplanar = true
+	mat.roughness = 0.88
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_meadow_grass_mat = mat
+	return mat
 
 
 static func build(parent: Node3D = null) -> Dictionary:
@@ -73,24 +109,15 @@ static func build(parent: Node3D = null) -> Dictionary:
 		},
 	]
 
-	# Lush meadow & biome palettes
-	var mat_grass: StandardMaterial3D = MeshFactory.make_foliage_material(Color(0.38, 0.64, 0.30))
+	# Meadow & biome materials
+	var mat_grass: StandardMaterial3D = _make_meadow_grass_material()
 	var mat_grass_deep: StandardMaterial3D = MeshFactory.make_foliage_material(Color(0.28, 0.54, 0.26))
 	var mat_dirt_road: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.68, 0.56, 0.40), 0.92)
-	var mat_cobble_fade: StandardMaterial3D = MeshFactory.make_stone_material(Color(0.66, 0.62, 0.55))
-	var mat_stone: StandardMaterial3D = MeshFactory.make_stone_material(Color(0.68, 0.67, 0.62))
+	var mat_cobble_fade: StandardMaterial3D = MainZoneDistricts.make_stylized_cobble_material(Color(0.70, 0.64, 0.56), Color(0.50, 0.45, 0.39), 0.45, false)
 	var mat_stone_moss: StandardMaterial3D = MeshFactory.make_stone_material(Color(0.48, 0.57, 0.44))
 	var mat_cavern_rock: StandardMaterial3D = MeshFactory.make_stone_material(Color(0.36, 0.38, 0.40))
-	var mat_wood: StandardMaterial3D = MeshFactory.make_wood_material(Color(0.48, 0.32, 0.20))
 	var mat_wood_warm: StandardMaterial3D = MeshFactory.make_wood_material(Color(0.60, 0.42, 0.26))
-	var mat_canvas: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.93, 0.86, 0.72), 0.88)
-	var mat_canopy_a: StandardMaterial3D = MeshFactory.make_foliage_material(Color(0.28, 0.56, 0.25))
-	var mat_canopy_b: StandardMaterial3D = MeshFactory.make_foliage_material(Color(0.40, 0.66, 0.28))
-	var mat_canopy_c: StandardMaterial3D = MeshFactory.make_foliage_material(Color(0.48, 0.64, 0.24))
-	var mat_apple_red: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.88, 0.24, 0.22), 0.55)
-	var mat_briar: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.26, 0.18, 0.24), 0.90)
-	var mat_water: StandardMaterial3D = MeshFactory.make_water_material(Color(0.20, 0.58, 0.72, 0.82))
-	var mat_iron: StandardMaterial3D = MeshFactory.make_matte_material(Color(0.22, 0.22, 0.25), 0.55, 0.40)
+	var mat_water: ShaderMaterial = MainZoneDistricts.make_canal_water_material()
 
 	var mat_lantern_glow: StandardMaterial3D = MeshFactory.make_emissive_material(Color(1.0, 0.82, 0.44), 2.0)
 	var mat_ember_glow: StandardMaterial3D = MeshFactory.make_emissive_material(Color(1.0, 0.48, 0.16), 2.4)
@@ -126,100 +153,102 @@ static func build(parent: Node3D = null) -> Dictionary:
 	var camp_group: Node3D = Node3D.new()
 	camp_group.name = "CaravanCamp"
 	root.add_child(camp_group)
-
-	_build_caravan_camp(camp_group, mat_dirt_road, mat_canvas, mat_wood, mat_stone, mat_iron, mat_lantern_glow, mat_ember_glow, lantern_lights, campfire_lights)
+	_build_caravan_camp(camp_group, mat_dirt_road, mat_lantern_glow, mat_ember_glow, lantern_lights, campfire_lights)
 
 	# 3. Babbling Brook (Z = +60) & Winding River Bend to Riverside Camp (Z = +92)
 	var brook_group: Node3D = Node3D.new()
 	brook_group.name = "SunlitRiverAndBrooks"
 	root.add_child(brook_group)
 
-	_add_visual_box(brook_group, "BrookWater", Vector3(3.0, -0.18, 60.0), Vector3(44.0, 0.12, 2.8), mat_water, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	_add_visual_box(brook_group, "BrookBankNorth", Vector3(3.0, -0.04, 58.5), Vector3(44.0, 0.16, 0.6), mat_stone_moss, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	_add_visual_box(brook_group, "BrookBankSouth", Vector3(3.0, -0.04, 61.5), Vector3(44.0, 0.16, 0.6), mat_stone_moss, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	_build_wooden_footbridge(brook_group, Vector3(1.2, 0.0, 60.0), mat_wood, mat_wood_warm)
+	var brook_plane: PlaneMesh = PlaneMesh.new()
+	brook_plane.size = Vector2(44.0, 2.8)
+	brook_plane.subdivide_width = 24
+	brook_plane.subdivide_depth = 4
+	var brook_mi: MeshInstance3D = MeshFactory.make_mesh_instance(brook_plane, mat_water, "BrookWater", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	brook_mi.position = Vector3(3.0, -0.10, 60.0)
+	brook_group.add_child(brook_mi)
+	_build_rock_bank_row(brook_group, "BrookStones", Vector3(3.0, 0.0, 58.4), 40.0, 10)
+	_build_rock_bank_row(brook_group, "BrookStonesSouth", Vector3(3.0, 0.0, 61.6), 40.0, 10)
+	_build_wooden_footbridge(brook_group, Vector3(1.2, 0.0, 60.0), mat_wood_warm)
 
-	# Lower River channel running past Riverside Camp (-34..-15 at Z=91.5, plus tributary channel)
-	_add_visual_box(brook_group, "LowerRiverChannel", Vector3(-24.5, -0.18, 91.5), Vector3(24.0, 0.12, 3.2), mat_water, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	_add_visual_box(brook_group, "RiverBankNorth", Vector3(-24.5, -0.04, 89.8), Vector3(24.0, 0.16, 0.6), mat_stone_moss, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	_add_visual_box(brook_group, "RiverBankSouth", Vector3(-24.5, -0.04, 93.2), Vector3(24.0, 0.16, 0.6), mat_stone_moss, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	_build_wooden_footbridge(brook_group, Vector3(-16.5, 0.0, 91.5), mat_wood, mat_wood_warm)
+	var river_plane: PlaneMesh = PlaneMesh.new()
+	river_plane.size = Vector2(24.0, 3.2)
+	river_plane.subdivide_width = 16
+	river_plane.subdivide_depth = 4
+	var river_mi: MeshInstance3D = MeshFactory.make_mesh_instance(river_plane, mat_water, "LowerRiverChannel", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	river_mi.position = Vector3(-24.5, -0.10, 91.5)
+	brook_group.add_child(river_mi)
+	_build_rock_bank_row(brook_group, "RiverStonesN", Vector3(-24.5, 0.0, 89.7), 22.0, 6)
+	_build_rock_bank_row(brook_group, "RiverStonesS", Vector3(-24.5, 0.0, 93.3), 22.0, 6)
+	_build_wooden_footbridge(brook_group, Vector3(-16.5, 0.0, 91.5), mat_wood_warm)
 
 	# 4. Whispering Orchard (SubzoneId.WHISPERING_ORCHARD, around (+26, 0, 56))
 	var orchard_group: Node3D = Node3D.new()
 	orchard_group.name = "WhisperingOrchard"
 	root.add_child(orchard_group)
-
-	_build_whispering_orchard(orchard_group, Vector3(26.0, 0.0, 56.0), mat_dirt_road, mat_wood, mat_canopy_b, mat_canopy_c, mat_apple_red, mat_stone, mat_stone_moss, mat_rune_glow, lantern_lights)
+	_build_whispering_orchard(orchard_group, Vector3(26.0, 0.0, 56.0), mat_dirt_road, mat_rune_glow, lantern_lights)
 
 	# 5. Collapsed Statue Glade (SubzoneId.COLLAPSED_STATUE, around (-24, 0, 64))
 	var statue_group: Node3D = Node3D.new()
 	statue_group.name = "CollapsedStatueGlade"
 	root.add_child(statue_group)
-
-	_build_collapsed_statue_glade(statue_group, Vector3(-24.5, 0.0, 62.5), mat_stone, mat_stone_moss, mat_grass_deep)
-	_add_static_box(statue_group, "AncientRuneStone", Vector3(-24.0, 0.65, 64.5), Vector3(0.9, 1.3, 0.9), mat_stone_moss)
-	_add_visual_box(statue_group, "AncientRuneGlow", Vector3(-24.0, 0.95, 64.5), Vector3(0.98, 0.25, 0.98), mat_rune_glow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	_build_collapsed_statue_glade(statue_group, Vector3(-24.5, 0.0, 62.5))
+	_build_rune_pillar(statue_group, "AncientRuneStone", Vector3(-24.0, 0.0, 64.5), mat_rune_glow)
 
 	# 6. Mossy Hollow Cave (SubzoneId.MOSSY_HOLLOW_CAVE, around (+30, 0, 82))
 	var cave_group: Node3D = Node3D.new()
 	cave_group.name = "MossyHollowCave"
 	root.add_child(cave_group)
-
-	_build_mossy_hollow_cave(cave_group, Vector3(30.0, 0.0, 82.0), mat_cavern_rock, mat_stone_moss, mat_fungi_blue, mat_fungi_amber, lantern_lights)
+	_build_mossy_hollow_cave(cave_group, Vector3(30.0, 0.0, 82.0), mat_cavern_rock, mat_fungi_blue, mat_fungi_amber, lantern_lights)
 
 	# 7. Riverside Camp (SubzoneId.RIVERSIDE_CAMP, around (-16, 0, 96))
 	var riverside_group: Node3D = Node3D.new()
 	riverside_group.name = "RiversideCamp"
 	root.add_child(riverside_group)
-
-	_build_riverside_camp(riverside_group, Vector3(-18.5, 0.0, 97.0), mat_dirt_road, mat_canvas, mat_wood, mat_stone, mat_iron, mat_lantern_glow, mat_ember_glow, lantern_lights, campfire_lights)
+	_build_riverside_camp(riverside_group, Vector3(-18.5, 0.0, 97.0), mat_dirt_road, mat_lantern_glow, mat_ember_glow, lantern_lights, campfire_lights)
 
 	# 8. Briar Overlook Plateau & Scenic Overlook Terrace (SubzoneId.BRIAR_OVERLOOK, Z = +82..+126)
 	var overlook_group: Node3D = Node3D.new()
 	overlook_group.name = "BriarOverlook"
 	root.add_child(overlook_group)
+	_build_briar_overlook(overlook_group, mat_stone_moss, mat_rune_glow, mat_lantern_glow, lantern_lights)
 
-	_build_briar_overlook(overlook_group, mat_stone, mat_stone_moss, mat_briar, mat_rune_glow, mat_lantern_glow, lantern_lights)
-
-	# 9. Natural Varied Hills, Non-Uniform Tree Clusters, Wildflowers & Breathing Room
+	# 9. Natural Varied Trees, Rock Outcrops, Wildflowers & Rolling Hills
 	var foliage_group: Node3D = Node3D.new()
 	foliage_group.name = "MeadowFoliageAndHills"
 	root.add_child(foliage_group)
 
 	var tree_specs: Array[Dictionary] = [
-		{"pos": Vector3(-13.5, 0.0, 27.0), "scale": 1.15, "tint": mat_canopy_a},
-		{"pos": Vector3(-16.2, 0.0, 31.5), "scale": 0.95, "tint": mat_canopy_b},
-		{"pos": Vector3(13.0, 0.0, 29.0), "scale": 1.05, "tint": mat_canopy_c},
-		{"pos": Vector3(16.5, 0.0, 34.0), "scale": 0.90, "tint": mat_canopy_a},
-		{"pos": Vector3(-11.0, 0.0, 50.5), "scale": 1.20, "tint": mat_canopy_b},
-		{"pos": Vector3(-14.5, 0.0, 53.0), "scale": 0.95, "tint": mat_canopy_a},
-		{"pos": Vector3(11.5, 0.0, 50.0), "scale": 1.10, "tint": mat_canopy_c},
-		{"pos": Vector3(13.5, 0.0, 67.0), "scale": 0.92, "tint": mat_canopy_b},
-		{"pos": Vector3(-9.5, 0.0, 72.5), "scale": 1.12, "tint": mat_canopy_c},
-		# Trees framing Collapsed Statue Glade
-		{"pos": Vector3(-31.0, 0.0, 56.0), "scale": 1.25, "tint": mat_canopy_a},
-		{"pos": Vector3(-28.0, 0.0, 54.5), "scale": 0.95, "tint": mat_canopy_b},
-		{"pos": Vector3(-17.0, 0.0, 56.5), "scale": 1.10, "tint": mat_canopy_a},
-		{"pos": Vector3(-32.0, 0.0, 69.5), "scale": 1.18, "tint": mat_canopy_c},
-		{"pos": Vector3(-18.0, 0.0, 71.5), "scale": 0.90, "tint": mat_canopy_b},
-		# Southern & western breathing-room groves
-		{"pos": Vector3(-36.0, 0.0, 82.0), "scale": 1.32, "tint": mat_canopy_a},
-		{"pos": Vector3(-39.5, 0.0, 108.0), "scale": 1.28, "tint": mat_canopy_b},
-		{"pos": Vector3(-26.0, 0.0, 118.0), "scale": 1.15, "tint": mat_canopy_c},
-		{"pos": Vector3(24.0, 0.0, 112.0), "scale": 1.22, "tint": mat_canopy_a},
-		{"pos": Vector3(31.0, 0.0, 120.0), "scale": 1.35, "tint": mat_canopy_b},
+		{"pos": Vector3(-13.5, 0.0, 27.0), "scale": 1.85, "kind": "high"},
+		{"pos": Vector3(-16.2, 0.0, 31.5), "scale": 1.55, "kind": "town"},
+		{"pos": Vector3(13.0, 0.0, 29.0), "scale": 1.75, "kind": "round"},
+		{"pos": Vector3(16.5, 0.0, 34.0), "scale": 1.60, "kind": "forest"},
+		{"pos": Vector3(-11.0, 0.0, 50.5), "scale": 1.95, "kind": "high"},
+		{"pos": Vector3(-14.5, 0.0, 53.0), "scale": 1.50, "kind": "crooked"},
+		{"pos": Vector3(11.5, 0.0, 50.0), "scale": 1.80, "kind": "round"},
+		{"pos": Vector3(13.5, 0.0, 67.0), "scale": 1.55, "kind": "forest"},
+		{"pos": Vector3(-9.5, 0.0, 72.5), "scale": 1.80, "kind": "high"},
+		{"pos": Vector3(-31.0, 0.0, 56.0), "scale": 2.05, "kind": "high"},
+		{"pos": Vector3(-28.0, 0.0, 54.5), "scale": 1.60, "kind": "town"},
+		{"pos": Vector3(-17.0, 0.0, 56.5), "scale": 1.75, "kind": "round"},
+		{"pos": Vector3(-32.0, 0.0, 69.5), "scale": 1.90, "kind": "crooked"},
+		{"pos": Vector3(-18.0, 0.0, 71.5), "scale": 1.55, "kind": "forest"},
+		{"pos": Vector3(-36.0, 0.0, 82.0), "scale": 2.15, "kind": "pine"},
+		{"pos": Vector3(-39.5, 0.0, 108.0), "scale": 2.05, "kind": "high"},
+		{"pos": Vector3(-26.0, 0.0, 118.0), "scale": 1.85, "kind": "round"},
+		{"pos": Vector3(24.0, 0.0, 112.0), "scale": 1.95, "kind": "pine"},
+		{"pos": Vector3(31.0, 0.0, 120.0), "scale": 2.15, "kind": "high"},
 	]
 	for i: int in range(tree_specs.size()):
 		var spec: Dictionary = tree_specs[i]
-		_build_meadow_tree(foliage_group, "MeadowTree_%d" % i, spec["pos"] as Vector3, float(spec["scale"]), mat_wood, spec["tint"] as Material)
+		_build_meadow_tree(foliage_group, "MeadowTree_%d" % i, spec["pos"] as Vector3, float(spec["scale"]), str(spec["kind"]), float(i * 41))
 
-	# Varied rolling meadow hills
-	_build_meadow_mound(foliage_group, "MoundWest", Vector3(-18.5, 0.0, 42.0), Vector3(7.5, 1.1, 6.5), mat_grass_deep)
-	_build_meadow_mound(foliage_group, "MoundEast", Vector3(17.0, 0.0, 38.0), Vector3(8.0, 1.2, 6.5), mat_grass_deep)
-	_build_meadow_mound(foliage_group, "MoundOrchardNorth", Vector3(36.5, 0.0, 44.0), Vector3(9.0, 1.5, 7.5), mat_grass_deep)
-	_build_meadow_mound(foliage_group, "MoundSouthWest", Vector3(-35.0, 0.0, 116.0), Vector3(10.0, 1.6, 8.5), mat_grass_deep)
-	_build_meadow_mound(foliage_group, "MoundSouthEast", Vector3(34.0, 0.0, 118.0), Vector3(11.0, 1.8, 9.0), mat_grass_deep)
+	# Natural mossy mounds & hillocks using Kenney Mini Forest rocks/grass patches
+	_build_meadow_mound(foliage_group, "MoundWest", Vector3(-18.5, 0.0, 42.0), 3.4, mat_grass_deep)
+	_build_meadow_mound(foliage_group, "MoundEast", Vector3(17.0, 0.0, 38.0), 3.6, mat_grass_deep)
+	_build_meadow_mound(foliage_group, "MoundOrchardNorth", Vector3(36.5, 0.0, 44.0), 4.0, mat_grass_deep)
+	_build_meadow_mound(foliage_group, "MoundSouthWest", Vector3(-35.0, 0.0, 116.0), 4.4, mat_grass_deep)
+	_build_meadow_mound(foliage_group, "MoundSouthEast", Vector3(34.0, 0.0, 118.0), 4.6, mat_grass_deep)
 
 	var flower_spots: Array[Vector3] = [
 		Vector3(-5.5, 0.0, 29.0), Vector3(6.2, 0.0, 31.5), Vector3(-6.8, 0.0, 53.0),
@@ -229,29 +258,35 @@ static func build(parent: Node3D = null) -> Dictionary:
 		Vector3(-22.5, 0.0, 102.0), Vector3(5.5, 1.4, 112.0),
 	]
 	for i: int in range(flower_spots.size()):
-		_build_wildflower_patch(foliage_group, "Wildflowers_%d" % i, flower_spots[i], mat_grass_deep)
+		_build_wildflower_patch(foliage_group, "Wildflowers_%d" % i, flower_spots[i], i)
 
-	# Mossy rock outcrops
-	_build_rock_outcrop(foliage_group, "RockNorthWest", Vector3(-9.0, 0.0, 32.0), 1.0, mat_stone_moss)
-	_build_rock_outcrop(foliage_group, "RockBrookEast", Vector3(9.5, 0.0, 61.5), 1.2, mat_stone)
-	_build_rock_outcrop(foliage_group, "RockGladeEntry", Vector3(-15.0, 0.0, 60.5), 1.1, mat_stone_moss)
-	_build_rock_outcrop(foliage_group, "RockRiverside", Vector3(-25.5, 0.0, 101.5), 1.3, mat_stone_moss)
+	_build_rock_outcrop(foliage_group, "RockNorthWest", Vector3(-9.0, 0.0, 32.0), 1.8)
+	_build_rock_outcrop(foliage_group, "RockBrookEast", Vector3(9.5, 0.0, 61.5), 2.1)
+	_build_rock_outcrop(foliage_group, "RockGladeEntry", Vector3(-15.0, 0.0, 60.5), 1.9)
+	_build_rock_outcrop(foliage_group, "RockRiverside", Vector3(-25.5, 0.0, 101.5), 2.2)
 
 	# 10. Natural Geographic Boundaries (X = -52..+52, Z = +20..+142)
 	var bounds_group: Node3D = Node3D.new()
 	bounds_group.name = "MeadowBoundaries"
 	root.add_child(bounds_group)
 
-	_add_static_box(bounds_group, "RidgeWest", Vector3(-50.5, 1.8, 81.0), Vector3(3.0, 3.6, 122.0), mat_stone_moss)
-	_add_static_box(bounds_group, "RidgeEast", Vector3(50.5, 1.8, 81.0), Vector3(3.0, 3.6, 122.0), mat_stone_moss)
-	_add_static_box(bounds_group, "RidgeSouth", Vector3(0.0, 1.4, 140.8), Vector3(104.0, 2.8, 2.4), mat_stone_moss)
-	_add_static_box(bounds_group, "NorthFlankWest", Vector3(-28.5, 1.3, 20.5), Vector3(46.0, 2.6, 2.0), mat_stone_moss)
-	_add_static_box(bounds_group, "NorthFlankEast", Vector3(28.5, 1.3, 20.5), Vector3(46.0, 2.6, 2.0), mat_stone_moss)
+	_add_static_box(bounds_group, "RidgeWest", Vector3(-50.5, 1.8, 81.0), Vector3(3.0, 3.6, 122.0), mat_stone_moss, false)
+	_add_static_box(bounds_group, "RidgeEast", Vector3(50.5, 1.8, 81.0), Vector3(3.0, 3.6, 122.0), mat_stone_moss, false)
+	_add_static_box(bounds_group, "RidgeSouth", Vector3(0.0, 1.4, 140.8), Vector3(104.0, 2.8, 2.4), mat_stone_moss, false)
+	_add_static_box(bounds_group, "NorthFlankWest", Vector3(-28.5, 1.3, 20.5), Vector3(46.0, 2.6, 2.0), mat_stone_moss, false)
+	_add_static_box(bounds_group, "NorthFlankEast", Vector3(28.5, 1.3, 20.5), Vector3(46.0, 2.6, 2.0), mat_stone_moss, false)
 
 	for i: int in range(14):
 		var z_p: float = 24.0 + float(i) * 8.4
-		_build_meadow_tree(bounds_group, "EdgeTreeW_%d" % i, Vector3(-47.0, 0.0, z_p), 1.35, mat_wood, mat_canopy_a)
-		_build_meadow_tree(bounds_group, "EdgeTreeE_%d" % i, Vector3(46.5, 0.0, z_p), 1.30, mat_wood, mat_canopy_b)
+		_build_meadow_tree(bounds_group, "EdgeTreeW_%d" % i, Vector3(-47.0, 0.0, z_p), 2.1, "high" if i % 2 == 0 else "pine", float(i * 31))
+		_build_meadow_tree(bounds_group, "EdgeTreeE_%d" % i, Vector3(46.5, 0.0, z_p), 2.0, "round" if i % 2 == 0 else "forest", float(i * 53))
+		if i % 2 == 0:
+			var r_w: Node3D = KenneyAssets.instantiate(PACK_CASTLE, "rocks-large", 3.6, float(i * 25), true)
+			r_w.position = Vector3(-49.5, 0.0, z_p)
+			bounds_group.add_child(r_w)
+			var r_e: Node3D = KenneyAssets.instantiate(PACK_CASTLE, "rocks-large", 3.6, float(i * 40), true)
+			r_e.position = Vector3(49.5, 0.0, z_p)
+			bounds_group.add_child(r_e)
 
 	# 11. NPCs across Subzones
 	npc_spawns.append({
@@ -360,7 +395,7 @@ static func build(parent: Node3D = null) -> Dictionary:
 		"metadata": {"quest_id": "msq_2_briar_overlook", "vote_id": "briar_shrine_choice", "label": "Overlook Shrine"},
 	})
 
-	# 13. Hidden Secret Markers (NOT revealed on map until personal discovery!)
+	# 13. Hidden Secret Markers
 	secret_markers.append({
 		"id": "secret_orchard_herb_shrine",
 		"name": "Sun-Kissed Apple Shrine",
@@ -489,8 +524,6 @@ static func build(parent: Node3D = null) -> Dictionary:
 		"is_elite": false,
 		"patrol_radius": 4.0,
 	})
-
-	# Collapsed Statue Glade guards
 	enemy_spawns.append({
 		"id": "glade_guard_1",
 		"enemy_type": "bandit_ferret",
@@ -509,8 +542,6 @@ static func build(parent: Node3D = null) -> Dictionary:
 		"is_elite": false,
 		"patrol_radius": 3.0,
 	})
-
-	# Whispering Orchard enemies
 	enemy_spawns.append({
 		"id": "orchard_archer_1",
 		"enemy_type": "moss_archer",
@@ -529,8 +560,6 @@ static func build(parent: Node3D = null) -> Dictionary:
 		"is_elite": false,
 		"patrol_radius": 3.0,
 	})
-
-	# Mossy Hollow Cave enemies
 	enemy_spawns.append({
 		"id": "cave_badger_1",
 		"enemy_type": "stone_badger",
@@ -549,8 +578,6 @@ static func build(parent: Node3D = null) -> Dictionary:
 		"is_elite": false,
 		"patrol_radius": 3.0,
 	})
-
-	# Main Objective: Briar Overlook (EXACTLY 3 objective targets)
 	enemy_spawns.append({
 		"id": "overlook_boar_west",
 		"enemy_type": "thorn_boar",
@@ -604,22 +631,7 @@ static func _add_static_box(
 	mat: Material,
 	visible_mesh: bool = true
 ) -> StaticBody3D:
-	var body: StaticBody3D = StaticBody3D.new()
-	body.name = node_name
-	body.position = center
-	body.collision_layer = Terms.LAYER_WORLD
-	body.collision_mask = 0
-	parent.add_child(body)
-
-	var shape: BoxShape3D = BoxShape3D.new()
-	shape.size = size
-	var col: CollisionShape3D = CollisionShape3D.new()
-	col.shape = shape
-	body.add_child(col)
-
-	if visible_mesh:
-		body.add_child(MeshFactory.make_mesh_instance(MeshFactory.create_box(size), mat, "Mesh"))
-	return body
+	return MainZoneDistricts.add_static_box(parent, node_name, center, size, mat, visible_mesh)
 
 
 static func _add_visual_box(
@@ -630,46 +642,53 @@ static func _add_visual_box(
 	mat: Material,
 	shadow: GeometryInstance3D.ShadowCastingSetting = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 ) -> MeshInstance3D:
-	var mi: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_box(size), mat, node_name, shadow)
-	mi.position = center
-	parent.add_child(mi)
-	return mi
+	return MainZoneDistricts.add_visual_box(parent, node_name, center, size, mat, shadow)
 
 
 static func _build_camp_lantern(
 	parent: Node3D,
 	node_name: String,
 	pos: Vector3,
-	mat_iron: Material,
 	mat_glow: Material,
 	lantern_lights: Array[OmniLight3D]
 ) -> void:
-	var post: Node3D = Node3D.new()
-	post.name = node_name
-	post.position = pos
-	parent.add_child(post)
+	MainZoneDistricts.build_iron_lantern(parent, node_name, pos, null, mat_glow, lantern_lights)
 
-	_add_visual_box(post, "Post", Vector3(0.0, 1.15, 0.0), Vector3(0.14, 2.3, 0.14), mat_iron)
-	_add_visual_box(post, "Cap", Vector3(0.0, 2.45, 0.0), Vector3(0.36, 0.14, 0.36), mat_iron)
-	_add_visual_box(post, "Glow", Vector3(0.0, 2.25, 0.0), Vector3(0.24, 0.30, 0.24), mat_glow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 
-	var light: OmniLight3D = OmniLight3D.new()
-	light.name = node_name + "_Light"
-	light.position = Vector3(0.0, 2.25, 0.0)
-	light.light_color = Color(1.0, 0.78, 0.42)
-	light.light_energy = 1.4
-	light.omni_range = 8.5
-	post.add_child(light)
-	lantern_lights.append(light)
+static func _build_campfire_ring(
+	parent: Node3D,
+	prefix: String,
+	fire_pos: Vector3,
+	mat_ember_glow: Material,
+	campfire_lights: Array[OmniLight3D],
+	energy: float
+) -> void:
+	var stones: Node3D = KenneyAssets.instantiate(PACK_FOREST, "stones", 1.8, 0.0, true)
+	stones.name = prefix + "_Stones"
+	stones.position = fire_pos
+	parent.add_child(stones)
+
+	var logs: Node3D = KenneyAssets.instantiate(PACK_CASTLE, "tree-log", 1.25, 35.0, true)
+	logs.name = prefix + "_Logs"
+	logs.position = fire_pos + Vector3(0.0, 0.05, 0.0)
+	parent.add_child(logs)
+
+	_add_visual_box(parent, prefix + "_Embers", fire_pos + Vector3(0.0, 0.16, 0.0), Vector3(0.55, 0.22, 0.55), mat_ember_glow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+
+	var fire_light: OmniLight3D = OmniLight3D.new()
+	fire_light.name = prefix + "_Light"
+	fire_light.position = fire_pos + Vector3(0.0, 0.85, 0.0)
+	fire_light.light_color = Color(1.0, 0.64, 0.28)
+	fire_light.light_energy = energy
+	fire_light.omni_range = 9.0
+	fire_light.omni_attenuation = 1.3
+	parent.add_child(fire_light)
+	campfire_lights.append(fire_light)
 
 
 static func _build_caravan_camp(
 	parent: Node3D,
 	mat_dirt: Material,
-	mat_canvas: Material,
-	mat_wood: Material,
-	mat_stone: Material,
-	mat_iron: Material,
 	mat_lantern_glow: Material,
 	mat_ember_glow: Material,
 	lantern_lights: Array[OmniLight3D],
@@ -679,56 +698,46 @@ static func _build_caravan_camp(
 	pad.position = Vector3(0.0, 0.015, 42.0)
 	parent.add_child(pad)
 
-	var tent_body: StaticBody3D = StaticBody3D.new()
-	tent_body.name = "MerchantTent"
-	tent_body.position = Vector3(-5.8, 0.0, 39.8)
-	tent_body.collision_layer = Terms.LAYER_WORLD
-	tent_body.collision_mask = 0
-	parent.add_child(tent_body)
+	var tent: Node3D = KenneyAssets.instantiate(PACK_FOREST, "tent", 2.5, 25.0, true)
+	tent.name = "MerchantTent"
+	tent.position = Vector3(-5.8, 0.0, 39.8)
+	KenneyAssets.add_collision_box(tent)
+	parent.add_child(tent)
 
-	var tent_shape: BoxShape3D = BoxShape3D.new()
-	tent_shape.size = Vector3(3.2, 2.0, 3.6)
-	var tent_col: CollisionShape3D = CollisionShape3D.new()
-	tent_col.shape = tent_shape
-	tent_col.position = Vector3(0.0, 1.0, 0.0)
-	tent_body.add_child(tent_col)
+	var barrel: Node3D = KenneyAssets.instantiate(PACK_DUNGEON, "barrel", 1.75, 0.0, true)
+	barrel.position = Vector3(-4.2, 0.0, 42.6)
+	KenneyAssets.add_collision_box(barrel)
+	parent.add_child(barrel)
 
-	var tent_mesh: ArrayMesh = MeshFactory.create_prism_roof(3.4, 2.3, 3.8)
-	tent_body.add_child(MeshFactory.make_mesh_instance(tent_mesh, mat_canvas, "TentCanvas"))
-	_add_visual_box(tent_body, "RidgePole", Vector3(0.0, 2.32, 0.0), Vector3(0.14, 0.14, 4.1), mat_wood)
+	var crate: Node3D = KenneyAssets.instantiate(PACK_PLATFORMER, "crate", 1.65, 15.0, true)
+	crate.position = Vector3(-6.8, 0.0, 42.4)
+	KenneyAssets.add_collision_box(crate)
+	parent.add_child(crate)
 
-	var fire_pos: Vector3 = Vector3(0.0, 0.0, 40.5)
-	for i: int in range(8):
-		var a: float = float(i) * (TAU / 8.0)
-		_add_visual_box(parent, "FireStone_%d" % i, fire_pos + Vector3(cos(a) * 0.65, 0.12, sin(a) * 0.65), Vector3(0.32, 0.24, 0.30), mat_stone)
-	_add_visual_box(parent, "FireEmbers", fire_pos + Vector3(0.0, 0.14, 0.0), Vector3(0.65, 0.22, 0.65), mat_ember_glow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	_build_campfire_ring(parent, "CaravanCampfire", Vector3(0.0, 0.0, 40.5), mat_ember_glow, campfire_lights, 1.65)
 
-	var fire_light: OmniLight3D = OmniLight3D.new()
-	fire_light.name = "CampfireLight"
-	fire_light.position = fire_pos + Vector3(0.0, 0.85, 0.0)
-	fire_light.light_color = Color(1.0, 0.64, 0.28)
-	fire_light.light_energy = 1.65
-	fire_light.omni_range = 9.0
-	fire_light.omni_attenuation = 1.3
-	parent.add_child(fire_light)
-	campfire_lights.append(fire_light)
+	var camp_lantern_locs: Array[Vector3] = [Vector3(-5.2, 0.0, 36.4), Vector3(5.8, 0.0, 37.0), Vector3(-6.8, 0.0, 44.8)]
+	for idx: int in range(camp_lantern_locs.size()):
+		_build_camp_lantern(parent, "CampLantern_%d" % idx, camp_lantern_locs[idx], mat_lantern_glow, lantern_lights)
 
-	for idx: int in range(3):
-		var l_pos: Vector3 = [Vector3(-4.2, 0.0, 36.8), Vector3(4.5, 0.0, 37.5), Vector3(-6.8, 0.0, 44.5)][idx]
-		_build_camp_lantern(parent, "CampLantern_%d" % idx, l_pos, mat_iron, mat_lantern_glow, lantern_lights)
+	for side: float in [-1.0, 1.0]:
+		var fx: float = side * 7.8
+		_add_static_box(parent, "CampFence_%s" % ("W" if side < 0.0 else "E"), Vector3(fx, 0.45, 42.0), Vector3(0.28, 0.90, 8.5), null, false)
+		for f_i: int in range(4):
+			var fz: float = 38.8 + float(f_i) * 2.1
+			var fence: Node3D = KenneyAssets.instantiate(PACK_FOREST, "fence", 2.1, 90.0, true)
+			fence.position = Vector3(fx, 0.0, fz)
+			parent.add_child(fence)
 
-	_add_static_box(parent, "CampFenceWest", Vector3(-7.8, 0.45, 42.0), Vector3(0.25, 0.90, 9.0), mat_wood)
-	_add_static_box(parent, "CampFenceEast", Vector3(7.8, 0.45, 42.0), Vector3(0.25, 0.90, 8.0), mat_wood)
+	var flag: Node3D = KenneyAssets.instantiate(PACK_FOREST, "flag", 2.2, 0.0, true)
+	flag.position = Vector3(6.6, 0.0, 38.2)
+	parent.add_child(flag)
 
 
 static func _build_riverside_camp(
 	parent: Node3D,
 	center: Vector3,
 	mat_dirt: Material,
-	mat_canvas: Material,
-	mat_wood: Material,
-	mat_stone: Material,
-	mat_iron: Material,
 	mat_lantern_glow: Material,
 	mat_ember_glow: Material,
 	lantern_lights: Array[OmniLight3D],
@@ -738,51 +747,26 @@ static func _build_riverside_camp(
 	pad.position = center + Vector3(0.0, 0.015, 0.0)
 	parent.add_child(pad)
 
-	# Scout tent on -X flank
-	var tent: StaticBody3D = StaticBody3D.new()
+	var tent: Node3D = KenneyAssets.instantiate(PACK_FOREST, "tent", 2.2, 35.0, true)
 	tent.name = "RiversideScoutTent"
 	tent.position = center + Vector3(-4.2, 0.0, -1.2)
-	tent.collision_layer = Terms.LAYER_WORLD
-	tent.collision_mask = 0
+	KenneyAssets.add_collision_box(tent)
 	parent.add_child(tent)
-	var t_shape: BoxShape3D = BoxShape3D.new()
-	t_shape.size = Vector3(2.8, 1.8, 3.2)
-	var t_col: CollisionShape3D = CollisionShape3D.new()
-	t_col.shape = t_shape
-	t_col.position = Vector3(0.0, 0.9, 0.0)
-	tent.add_child(t_col)
-	tent.add_child(MeshFactory.make_mesh_instance(MeshFactory.create_prism_roof(3.0, 2.0, 3.4), mat_canvas, "ScoutTentCanvas"))
 
-	# Riverside campfire
-	var fire_pos: Vector3 = center + Vector3(0.0, 0.0, 1.0)
-	for i: int in range(6):
-		var a: float = float(i) * (TAU / 6.0)
-		_add_visual_box(parent, "RiverFireStone_%d" % i, fire_pos + Vector3(cos(a) * 0.55, 0.11, sin(a) * 0.55), Vector3(0.28, 0.22, 0.28), mat_stone)
-	_add_visual_box(parent, "RiverFireEmbers", fire_pos + Vector3(0.0, 0.13, 0.0), Vector3(0.55, 0.20, 0.55), mat_ember_glow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	var crate: Node3D = KenneyAssets.instantiate(PACK_PLATFORMER, "crate-strong", 1.55, 18.0, true)
+	crate.position = center + Vector3(-3.0, 0.0, 2.2)
+	KenneyAssets.add_collision_box(crate)
+	parent.add_child(crate)
 
-	var fire_light: OmniLight3D = OmniLight3D.new()
-	fire_light.name = "RiversideCampfireLight"
-	fire_light.position = fire_pos + Vector3(0.0, 0.85, 0.0)
-	fire_light.light_color = Color(1.0, 0.66, 0.30)
-	fire_light.light_energy = 1.55
-	fire_light.omni_range = 8.5
-	parent.add_child(fire_light)
-	campfire_lights.append(fire_light)
-
-	_build_camp_lantern(parent, "RiversideLantern_0", center + Vector3(-2.5, 0.0, -3.5), mat_iron, mat_lantern_glow, lantern_lights)
-	_build_camp_lantern(parent, "RiversideLantern_1", center + Vector3(3.2, 0.0, 2.8), mat_iron, mat_lantern_glow, lantern_lights)
+	_build_campfire_ring(parent, "RiversideCampfire", center + Vector3(0.0, 0.0, 1.0), mat_ember_glow, campfire_lights, 1.55)
+	_build_camp_lantern(parent, "RiversideLantern_0", center + Vector3(-2.5, 0.0, -3.5), mat_lantern_glow, lantern_lights)
+	_build_camp_lantern(parent, "RiversideLantern_1", center + Vector3(3.2, 0.0, 2.8), mat_lantern_glow, lantern_lights)
 
 
 static func _build_whispering_orchard(
 	parent: Node3D,
 	center: Vector3,
 	mat_dirt: Material,
-	mat_wood: Material,
-	mat_leaf_a: Material,
-	mat_leaf_b: Material,
-	mat_apple: Material,
-	mat_stone: Material,
-	mat_moss: Material,
 	mat_rune: Material,
 	lantern_lights: Array[OmniLight3D]
 ) -> void:
@@ -800,24 +784,28 @@ static func _build_whispering_orchard(
 	]
 	for i: int in range(apple_tree_offsets.size()):
 		var t_pos: Vector3 = center + apple_tree_offsets[i]
-		var leaf_mat: Material = mat_leaf_a if (i % 2 == 0) else mat_leaf_b
-		_build_meadow_tree(parent, "AppleTree_%d" % i, t_pos, 0.96, mat_wood, leaf_mat)
+		_build_meadow_tree(parent, "AppleTree_%d" % i, t_pos, 1.85, "round", float(i * 45))
 		for a_idx: int in range(3):
 			var ang: float = float(a_idx) * 2.1 + float(i)
-			var apple: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_sphere(0.16, 6, 4), mat_apple, "Apple_%d_%d" % [i, a_idx], GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-			apple.position = t_pos + Vector3(cos(ang) * 0.95, 2.35 + float(a_idx % 2) * 0.3, sin(ang) * 0.95)
+			var apple: Node3D = KenneyAssets.instantiate(PACK_FOOD, "apple", 1.35, 0.0, false)
+			apple.position = t_pos + Vector3(cos(ang) * 0.48, 2.65 + float(a_idx % 2) * 0.45, sin(ang) * 0.48)
 			parent.add_child(apple)
+		if i < 2:
+			var crate: Node3D = KenneyAssets.instantiate(PACK_PLATFORMER, "crate", 1.25, float(i * 25), true)
+			crate.position = t_pos + Vector3(0.95, 0.0, 0.55)
+			parent.add_child(crate)
+			var ground_apple: Node3D = KenneyAssets.instantiate(PACK_FOOD, "apple", 1.4, 0.0, false)
+			ground_apple.position = t_pos + Vector3(0.95, 0.62, 0.55)
+			parent.add_child(ground_apple)
 
 	# Stone Orchard Shrine at (+27.5, 0, 53.5)
-	_add_static_box(parent, "OrchardShrineBase", Vector3(27.5, 0.35, 53.5), Vector3(2.0, 0.7, 2.0), mat_moss)
-	_add_static_box(parent, "OrchardShrinePillar", Vector3(27.5, 1.25, 53.5), Vector3(0.9, 1.2, 0.9), mat_stone)
-	_add_visual_box(parent, "OrchardShrineGem", Vector3(27.5, 2.05, 53.5), Vector3(0.45, 0.45, 0.45), mat_rune, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	_build_rune_pillar(parent, "OrchardShrine", Vector3(27.5, 0.0, 53.5), mat_rune)
 
 	var shrine_light: OmniLight3D = OmniLight3D.new()
 	shrine_light.name = "OrchardShrineLight"
 	shrine_light.position = Vector3(27.5, 2.4, 53.5)
 	shrine_light.light_color = Color(0.84, 0.72, 1.0)
-	shrine_light.light_energy = 1.1
+	shrine_light.light_energy = 1.15
 	shrine_light.omni_range = 7.5
 	parent.add_child(shrine_light)
 	lantern_lights.append(shrine_light)
@@ -827,35 +815,63 @@ static func _build_mossy_hollow_cave(
 	parent: Node3D,
 	center: Vector3,
 	mat_rock: Material,
-	mat_moss: Material,
 	mat_fungi_blue: Material,
 	mat_fungi_amber: Material,
 	lantern_lights: Array[OmniLight3D]
 ) -> void:
 	# Rock cavern floor pad & mossy cavern walls positioned on -X and -Z so +X/+Z camera sees inside clearly
 	_add_static_box(parent, "CaveStoneFloor", center + Vector3(1.0, 0.02, 0.5), Vector3(14.0, 0.08, 12.0), mat_rock)
-	_add_static_box(parent, "CaveBackWall", center + Vector3(0.0, 2.0, -5.5), Vector3(14.0, 4.0, 2.2), mat_rock)
-	_add_static_box(parent, "CaveWestWall", center + Vector3(-6.2, 1.8, -0.5), Vector3(2.2, 3.6, 11.0), mat_moss)
-	_add_static_box(parent, "CaveArchPillarL", center + Vector3(-4.2, 1.6, 4.5), Vector3(1.8, 3.2, 1.8), mat_rock)
-	_add_static_box(parent, "CaveArchPillarR", center + Vector3(5.8, 1.6, 4.5), Vector3(1.8, 3.2, 1.8), mat_rock)
-	_add_visual_box(parent, "CaveArchLintel", center + Vector3(0.8, 3.3, 4.5), Vector3(11.8, 0.9, 1.8), mat_moss)
+	_add_static_box(parent, "CaveBackWall", center + Vector3(0.0, 2.0, -5.5), Vector3(14.0, 4.0, 2.2), mat_rock, false)
+	_add_static_box(parent, "CaveWestWall", center + Vector3(-6.2, 1.8, -0.5), Vector3(2.2, 3.6, 11.0), mat_rock, false)
+
+	for bx: float in [-4.5, -1.5, 1.5, 4.5]:
+		var back_rock: Node3D = KenneyAssets.instantiate(PACK_CASTLE, "rocks-large", 3.6, bx * 18.0, true)
+		back_rock.position = center + Vector3(bx, 0.0, -5.2)
+		KenneyAssets.tint_materials(back_rock, Color(0.40, 0.45, 0.42), 0.45)
+		parent.add_child(back_rock)
+
+	for wz: float in [-3.5, 0.0, 3.0]:
+		var west_rock: Node3D = KenneyAssets.instantiate(PACK_FOREST, "rocks-high", 3.2, wz * 25.0, true)
+		west_rock.position = center + Vector3(-5.8, 0.0, wz)
+		KenneyAssets.tint_materials(west_rock, Color(0.42, 0.48, 0.42), 0.45)
+		parent.add_child(west_rock)
+
+	# Natural mossy boulder cave entrance pillars (open wide so camera sees inside clearly)
+	var arch_l: Node3D = KenneyAssets.instantiate(PACK_CASTLE, "rocks-large", 3.1, 20.0, true)
+	arch_l.position = center + Vector3(-4.2, 0.0, 4.4)
+	KenneyAssets.tint_materials(arch_l, Color(0.42, 0.48, 0.42), 0.45)
+	parent.add_child(arch_l)
+	var arch_r: Node3D = KenneyAssets.instantiate(PACK_FOREST, "rocks-high", 2.8, -35.0, true)
+	arch_r.position = center + Vector3(5.6, 0.0, 4.4)
+	KenneyAssets.tint_materials(arch_r, Color(0.40, 0.45, 0.42), 0.45)
+	parent.add_child(arch_r)
+	for sx: float in [-4.5, -1.5, 1.5, 4.5]:
+		var edge_stone: Node3D = KenneyAssets.instantiate(PACK_FOREST, "stones", 1.8, sx * 25.0, true)
+		edge_stone.position = center + Vector3(sx, 0.0, 6.2)
+		parent.add_child(edge_stone)
+	_add_static_box(parent, "CaveArchPillarL", center + Vector3(-4.2, 1.6, 4.5), Vector3(1.8, 3.2, 1.8), mat_rock, false)
+	_add_static_box(parent, "CaveArchPillarR", center + Vector3(5.8, 1.6, 4.5), Vector3(1.8, 3.2, 1.8), mat_rock, false)
 
 	var fungi_spots: Array[Vector3] = [
-		center + Vector3(-4.2, 0.25, -2.5),
-		center + Vector3(4.5, 0.25, -3.0),
-		center + Vector3(-3.0, 0.25, 2.8),
-		center + Vector3(3.8, 0.25, 3.0),
+		center + Vector3(-4.2, 0.0, -2.5),
+		center + Vector3(4.5, 0.0, -3.0),
+		center + Vector3(-3.0, 0.0, 2.8),
+		center + Vector3(3.8, 0.0, 3.0),
 	]
 	for i: int in range(fungi_spots.size()):
 		var f_mat: Material = mat_fungi_blue if (i % 2 == 0) else mat_fungi_amber
-		var cap: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_sphere(0.36, 7, 4), f_mat, "GlowingFungi_%d" % i, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-		cap.position = fungi_spots[i]
-		cap.scale = Vector3(1.0, 0.6, 1.0)
+		var mush: Node3D = KenneyAssets.instantiate(PACK_PLATFORMER, "mushrooms", 1.9, float(i * 65), true)
+		mush.position = fungi_spots[i]
+		parent.add_child(mush)
+
+		var cap: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_sphere(0.28, 7, 4), f_mat, "GlowingFungi_%d" % i, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		cap.position = fungi_spots[i] + Vector3(0.0, 0.42, 0.0)
+		cap.scale = Vector3(1.0, 0.55, 1.0)
 		parent.add_child(cap)
 
 		var f_light: OmniLight3D = OmniLight3D.new()
 		f_light.name = "CaveFungiLight_%d" % i
-		f_light.position = fungi_spots[i] + Vector3(0.0, 0.45, 0.0)
+		f_light.position = fungi_spots[i] + Vector3(0.0, 0.55, 0.0)
 		f_light.light_color = Color(0.38, 0.80, 1.0) if (i % 2 == 0) else Color(1.0, 0.76, 0.34)
 		f_light.light_energy = 1.25
 		f_light.omni_range = 7.0
@@ -863,12 +879,13 @@ static func _build_mossy_hollow_cave(
 		lantern_lights.append(f_light)
 
 
-static func _build_wooden_footbridge(parent: Node3D, center: Vector3, mat_wood: Material, mat_plank: Material) -> void:
+static func _build_wooden_footbridge(parent: Node3D, center: Vector3, mat_plank: Material) -> void:
 	var bridge: Node3D = Node3D.new()
 	bridge.name = "WoodenFootbridge"
 	bridge.position = center
 	parent.add_child(bridge)
 
+	# Smooth invisible walkable ramp/deck collision so players cross effortlessly
 	var north_ramp: StaticBody3D = StaticBody3D.new()
 	north_ramp.position = Vector3(0.0, 0.04, -1.35)
 	north_ramp.rotation.x = -0.20
@@ -880,9 +897,8 @@ static func _build_wooden_footbridge(parent: Node3D, center: Vector3, mat_wood: 
 	var nc: CollisionShape3D = CollisionShape3D.new()
 	nc.shape = ns
 	north_ramp.add_child(nc)
-	north_ramp.add_child(MeshFactory.make_mesh_instance(MeshFactory.create_box(ns.size), mat_plank, "NorthPlanks"))
 
-	_add_static_box(bridge, "FootbridgeDeck", Vector3(0.0, 0.22, 0.0), Vector3(3.4, 0.24, 1.6), mat_plank)
+	_add_static_box(bridge, "FootbridgeDeck", Vector3(0.0, 0.22, 0.0), Vector3(3.4, 0.24, 1.6), mat_plank, false)
 
 	var south_ramp: StaticBody3D = StaticBody3D.new()
 	south_ramp.position = Vector3(0.0, 0.04, 1.35)
@@ -895,11 +911,11 @@ static func _build_wooden_footbridge(parent: Node3D, center: Vector3, mat_wood: 
 	var sc: CollisionShape3D = CollisionShape3D.new()
 	sc.shape = ss
 	south_ramp.add_child(sc)
-	south_ramp.add_child(MeshFactory.make_mesh_instance(MeshFactory.create_box(ss.size), mat_plank, "SouthPlanks"))
 
-	for x_p: float in [-1.6, 1.6]:
-		for z_p: float in [-1.6, 0.0, 1.6]:
-			_add_visual_box(bridge, "BridgePost", Vector3(x_p, 0.65, z_p), Vector3(0.18, 1.0, 0.18), mat_wood)
+	var model: Node3D = KenneyAssets.instantiate(PACK_FOREST, "bridge", 3.8, 90.0, true)
+	model.name = "KenneyFootbridge"
+	model.position = Vector3(0.0, -0.08, 0.0)
+	bridge.add_child(model)
 
 
 static func _build_meadow_tree(
@@ -907,8 +923,8 @@ static func _build_meadow_tree(
 	node_name: String,
 	pos: Vector3,
 	tree_scale: float,
-	mat_wood: Material,
-	mat_leaf: Material
+	kind: String,
+	rot_deg: float
 ) -> void:
 	var tree: Node3D = Node3D.new()
 	tree.name = node_name
@@ -921,105 +937,136 @@ static func _build_meadow_tree(
 	tree.add_child(body)
 
 	var col_shape: CylinderShape3D = CylinderShape3D.new()
-	col_shape.radius = 0.42 * tree_scale
-	col_shape.height = 2.0 * tree_scale
+	col_shape.radius = 0.38 * (tree_scale / 1.65)
+	col_shape.height = 2.2
 	var col: CollisionShape3D = CollisionShape3D.new()
 	col.shape = col_shape
-	col.position = Vector3(0.0, 1.0 * tree_scale, 0.0)
+	col.position = Vector3(0.0, 1.1, 0.0)
 	body.add_child(col)
 
-	var trunk: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(0.24 * tree_scale, 0.38 * tree_scale, 2.2 * tree_scale, 6), mat_wood, "Trunk")
-	trunk.position = Vector3(0.0, 1.1 * tree_scale, 0.0)
-	tree.add_child(trunk)
+	var pack: String = PACK_FOREST
+	var file: String = "tree"
+	match kind:
+		"high":
+			pack = PACK_FOREST
+			file = "tree-high"
+		"town":
+			pack = PACK_TOWN
+			file = "tree"
+		"round":
+			pack = PACK_TOWN
+			file = "tree-high-round"
+		"crooked":
+			pack = PACK_TOWN
+			file = "tree-crooked"
+		"pine":
+			pack = PACK_PLATFORMER
+			file = "tree-pine"
+		_:
+			pack = PACK_FOREST
+			file = "tree"
 
-	var crown_a: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_sphere(1.45 * tree_scale, 8, 5), mat_leaf, "CrownMain")
-	crown_a.position = Vector3(0.0, 2.85 * tree_scale, 0.0)
-	tree.add_child(crown_a)
-
-	var crown_b: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_sphere(1.0 * tree_scale, 7, 4), mat_leaf, "CrownSub")
-	crown_b.position = Vector3(0.65 * tree_scale, 2.45 * tree_scale, -0.35 * tree_scale)
-	tree.add_child(crown_b)
+	var vis: Node3D = KenneyAssets.instantiate(pack, file, tree_scale, rot_deg, true)
+	vis.name = "KenneyTree"
+	tree.add_child(vis)
 
 
-static func _build_meadow_mound(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material) -> void:
-	var mound: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(size.x * 0.36, size.x * 0.55, size.y, 10), mat, node_name)
-	mound.position = pos + Vector3(0.0, size.y * 0.45, 0.0)
-	mound.scale = Vector3(1.0, 1.0, size.z / maxf(0.1, size.x))
+static func _build_meadow_mound(parent: Node3D, node_name: String, pos: Vector3, mound_scale: float, _mat: Material) -> void:
+	var mound: Node3D = KenneyAssets.instantiate(PACK_FOREST, "patch-grass", mound_scale, pos.x * 13.0, true)
+	mound.name = node_name
+	mound.position = pos
 	parent.add_child(mound)
 
 
-static func _build_wildflower_patch(parent: Node3D, node_name: String, pos: Vector3, mat_tuft: Material) -> void:
+static func _build_wildflower_patch(parent: Node3D, node_name: String, pos: Vector3, idx: int) -> void:
 	var patch: Node3D = Node3D.new()
 	patch.name = node_name
 	patch.position = pos
 	parent.add_child(patch)
 
-	var colors: Array[Color] = [
-		Color(0.96, 0.84, 0.34),
-		Color(0.94, 0.50, 0.68),
-		Color(0.70, 0.56, 0.94),
-		Color(0.96, 0.96, 0.92),
-	]
-	for i: int in range(4):
-		var a: float = float(i) * 1.55
-		var mat_fl: StandardMaterial3D = MeshFactory.make_matte_material(colors[i], 0.8)
-		var tuft: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_box(Vector3(0.28, 0.16, 0.28)), mat_tuft, "Tuft_%d" % i, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-		tuft.position = Vector3(cos(a) * 0.55, 0.08, sin(a) * 0.55)
-		patch.add_child(tuft)
-		var bloom: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_sphere(0.14, 5, 3), mat_fl, "Bloom_%d" % i, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-		bloom.position = Vector3(cos(a) * 0.55, 0.22, sin(a) * 0.55)
-		patch.add_child(bloom)
+	var fl_a: Node3D = KenneyAssets.instantiate(PACK_PLATFORMER, "flowers" if idx % 2 == 0 else "flowers-tall", 1.35, float(idx * 35), true, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	patch.add_child(fl_a)
+	var fl_b: Node3D = KenneyAssets.instantiate(PACK_PLATFORMER, "grass", 1.25, float(idx * 70), true, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	fl_b.position = Vector3(0.65, 0.0, -0.35)
+	patch.add_child(fl_b)
 
 
-static func _build_rock_outcrop(parent: Node3D, node_name: String, pos: Vector3, rock_scale: float, mat: Material) -> void:
-	var body: StaticBody3D = _add_static_box(parent, node_name, pos + Vector3(0.0, 0.45 * rock_scale, 0.0), Vector3(1.5 * rock_scale, 0.9 * rock_scale, 1.3 * rock_scale), mat)
-	_add_visual_box(body, "SideCrag", Vector3(0.6 * rock_scale, -0.15 * rock_scale, 0.3 * rock_scale), Vector3(0.9 * rock_scale, 0.6 * rock_scale, 0.8 * rock_scale), mat)
+static func _build_rock_outcrop(parent: Node3D, node_name: String, pos: Vector3, rock_scale: float) -> void:
+	var rock: Node3D = KenneyAssets.instantiate(PACK_FOREST, "rocks-low", rock_scale, pos.x * 17.0, true)
+	rock.name = node_name
+	rock.position = pos
+	KenneyAssets.add_collision_box(rock)
+	parent.add_child(rock)
 
 
-static func _build_collapsed_statue_glade(
-	parent: Node3D,
-	center: Vector3,
-	mat_stone: Material,
-	mat_moss: Material,
-	mat_fern: Material
-) -> void:
-	_add_static_box(parent, "StatuePlinth", center + Vector3(-1.0, 0.45, -1.5), Vector3(3.6, 0.9, 3.2), mat_moss)
-	var torso: StaticBody3D = _add_static_box(parent, "StatueShoulder", center + Vector3(-1.4, 1.15, -0.4), Vector3(2.8, 1.9, 2.4), mat_stone)
-	torso.rotation = Vector3(0.24, 0.32, -0.18)
+static func _build_rock_bank_row(parent: Node3D, node_name: String, center: Vector3, length_x: float, count: int) -> void:
+	var group: Node3D = Node3D.new()
+	group.name = node_name
+	group.position = center
+	parent.add_child(group)
+	var step: float = length_x / float(maxi(1, count))
+	for i: int in range(count):
+		var rx: float = -length_x * 0.5 + step * (float(i) + 0.5)
+		var st: Node3D = KenneyAssets.instantiate(PACK_FOREST, "stones" if i % 2 == 0 else "rocks-low", 1.4, float(i * 55), true)
+		st.position = Vector3(rx, 0.0, 0.0)
+		group.add_child(st)
 
-	var head: StaticBody3D = _add_static_box(parent, "StatueHead", center + Vector3(0.8, 0.95, 0.9), Vector3(1.9, 2.2, 1.9), mat_stone)
-	head.rotation = Vector3(0.35, -0.42, 0.28)
-	_add_visual_box(head, "StatueBrow", Vector3(0.0, 0.42, 0.92), Vector3(1.4, 0.35, 0.30), mat_moss)
-	_add_visual_box(head, "StatueNose", Vector3(0.0, 0.0, 1.00), Vector3(0.35, 0.72, 0.32), mat_stone)
 
-	var pillar: StaticBody3D = StaticBody3D.new()
-	pillar.name = "BrokenPillar"
-	pillar.position = center + Vector3(2.8, 0.55, -1.6)
-	pillar.rotation = Vector3(0.12, 0.65, PI * 0.46)
-	pillar.collision_layer = Terms.LAYER_WORLD
-	pillar.collision_mask = 0
-	parent.add_child(pillar)
-	var p_shape: CylinderShape3D = CylinderShape3D.new()
-	p_shape.radius = 0.55
-	p_shape.height = 3.2
-	var p_col: CollisionShape3D = CollisionShape3D.new()
-	p_col.shape = p_shape
-	pillar.add_child(p_col)
-	pillar.add_child(MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(0.55, 0.55, 3.2, 8), mat_moss, "PillarMesh"))
+static func _build_rune_pillar(parent: Node3D, node_name: String, pos: Vector3, mat_rune: Material) -> void:
+	var p: Node3D = Node3D.new()
+	p.name = node_name
+	p.position = pos
+	parent.add_child(p)
+	var pillar: Node3D = KenneyAssets.instantiate(PACK_ARENA, "column", 1.38, 0.0, true)
+	KenneyAssets.add_collision_box(pillar)
+	p.add_child(pillar)
+	_add_visual_box(p, "RuneBand", Vector3(0.0, 1.18, 0.0), Vector3(0.46, 0.22, 0.46), mat_rune, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+
+
+static func _build_collapsed_statue_glade(parent: Node3D, center: Vector3) -> void:
+	# Monumental fallen guardian statue resting on mossy boulders & broken temple columns
+	var plinth: Node3D = KenneyAssets.instantiate(PACK_CASTLE, "rocks-large", 3.6, 18.0, true)
+	plinth.name = "StatuePlinthRocks"
+	plinth.position = center + Vector3(-1.0, 0.0, -1.5)
+	KenneyAssets.tint_materials(plinth, Color(0.48, 0.58, 0.44), 0.45)
+	KenneyAssets.add_collision_box(plinth)
+	parent.add_child(plinth)
+
+	var statue: Node3D = KenneyAssets.instantiate(PACK_ARENA, "statue", 3.6, 28.0, false)
+	statue.name = "CollapsedGuardianStatue"
+	statue.position = center + Vector3(-0.2, 0.95, 0.2)
+	statue.rotation_degrees = Vector3(68.0, -35.0, 22.0)
+	KenneyAssets.tint_materials(statue, Color(0.58, 0.62, 0.54), 0.35)
+	KenneyAssets.add_collision_box(statue)
+	parent.add_child(statue)
+
+	var col_a: Node3D = KenneyAssets.instantiate(PACK_ARENA, "column-damaged", 2.2, 0.0, false)
+	col_a.name = "BrokenPillarA"
+	col_a.position = center + Vector3(2.8, 0.55, -1.6)
+	col_a.rotation = Vector3(0.12, 0.65, PI * 0.46)
+	KenneyAssets.add_collision_box(col_a)
+	parent.add_child(col_a)
+
+	var col_b: Node3D = KenneyAssets.instantiate(PACK_DUNGEON, "column", 1.9, 15.0, true)
+	col_b.name = "StandingRuinsColumn"
+	col_b.position = center + Vector3(-3.2, 0.0, 1.4)
+	KenneyAssets.add_collision_box(col_b)
+	parent.add_child(col_b)
 
 	for i: int in range(5):
-		_add_visual_box(parent, "RuinsFern_%d" % i, center + Vector3(-2.5 + float(i) * 1.3, 0.20, 2.2 - float(i % 2) * 3.8), Vector3(0.8, 0.4, 0.8), mat_fern)
+		var fern: Node3D = KenneyAssets.instantiate(PACK_PLATFORMER, "plant" if i % 2 == 0 else "flowers", 1.35, float(i * 42), true, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		fern.position = center + Vector3(-2.5 + float(i) * 1.3, 0.0, 2.2 - float(i % 2) * 3.8)
+		parent.add_child(fern)
 
 
 static func _build_briar_overlook(
 	parent: Node3D,
-	mat_stone: Material,
 	mat_moss: Material,
-	mat_briar: Material,
 	mat_rune: Material,
 	mat_lantern_glow: Material,
 	lantern_lights: Array[OmniLight3D]
 ) -> void:
+	# Walkable ramp from Y=0 (Z=74) up to Overlook Plateau Y=1.4 (Z=81)
 	var ramp: StaticBody3D = StaticBody3D.new()
 	ramp.name = "OverlookApproachRamp"
 	ramp.position = Vector3(0.0, 0.48, 77.5)
@@ -1037,30 +1084,50 @@ static func _build_briar_overlook(
 	# Elevated plateau: X=-14..+14, Z=+81..+126, top surface at Y = 1.4
 	_add_static_box(parent, "OverlookPlateau", Vector3(0.0, 0.20, 103.5), Vector3(28.0, 2.40, 45.0), mat_moss)
 
-	var ring: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(6.2, 6.4, 0.05, 18), mat_stone, "SanctuaryCircle", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	ring.position = Vector3(0.0, 1.42, 90.0)
-	parent.add_child(ring)
+	# Dry carved stone Sanctuary dais (flat, walkable, zero water basin!)
+	var mat_dais: StandardMaterial3D = MeshFactory.make_stone_material(Color(0.68, 0.66, 0.60))
+	var mat_dais_inner: StandardMaterial3D = MeshFactory.make_stone_material(Color(0.58, 0.56, 0.52))
+	var ring_outer: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(6.4, 6.6, 0.08, 24), mat_dais, "SanctuaryCircle", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	ring_outer.position = Vector3(0.0, 1.43, 90.0)
+	parent.add_child(ring_outer)
+	var ring_inner: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(4.8, 4.8, 0.10, 20), mat_dais_inner, "SanctuaryInnerRing", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	ring_inner.position = Vector3(0.0, 1.44, 90.0)
+	parent.add_child(ring_inner)
 
-	_add_static_box(parent, "BriarArchWest", Vector3(-11.5, 2.8, 86.0), Vector3(1.6, 2.8, 1.8), mat_briar)
-	_add_static_box(parent, "BriarArchNorthWest", Vector3(-8.5, 2.9, 82.0), Vector3(1.8, 3.0, 1.5), mat_briar)
-	_add_visual_box(parent, "BriarArchSpan", Vector3(-10.0, 4.1, 84.0), Vector3(4.5, 0.7, 1.2), mat_briar)
+	# Dramatic Briar Sanctuary Archway on NW flank
+	var briar_arch: Node3D = KenneyAssets.instantiate(PACK_CASTLE, "wall-doorway", 3.2, 38.0, true)
+	briar_arch.name = "BriarSanctuaryArch"
+	briar_arch.position = Vector3(-9.8, 1.4, 84.0)
+	KenneyAssets.tint_materials(briar_arch, Color(0.28, 0.18, 0.26), 0.65)
+	KenneyAssets.add_collision_box(briar_arch)
+	parent.add_child(briar_arch)
 
 	for i: int in range(6):
 		var angle: float = float(i) * (TAU / 6.0)
 		var r_pos: Vector3 = Vector3(cos(angle) * 7.2, 1.4, 90.0 + sin(angle) * 6.2)
-		_add_static_box(parent, "RunePillar_%d" % i, r_pos + Vector3(0.0, 0.55, 0.0), Vector3(0.65, 1.1, 0.65), mat_stone)
-		_add_visual_box(parent, "RuneGlow_%d" % i, r_pos + Vector3(0.0, 0.75, 0.0), Vector3(0.72, 0.26, 0.72), mat_rune, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		_build_rune_pillar(parent, "RunePillar_%d" % i, r_pos, mat_rune)
 
-	# Post-boss Story Decision Shrine & Scenic Southern Overlook Terrace
-	_add_static_box(parent, "DecisionShrineBase", Vector3(0.0, 1.75, 102.0), Vector3(2.8, 0.7, 2.4), mat_stone)
-	_add_static_box(parent, "DecisionShrineMonument", Vector3(0.0, 2.65, 102.0), Vector3(1.1, 1.4, 0.8), mat_stone)
-	_add_visual_box(parent, "DecisionShrineRune", Vector3(0.0, 2.75, 102.0), Vector3(1.18, 0.30, 0.88), mat_rune, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	# Post-boss Story Decision Shrine at (0, 1.4, 102)
+	var shrine_base: Node3D = KenneyAssets.instantiate(PACK_ARENA, "column", 1.55, 0.0, true)
+	shrine_base.name = "DecisionShrineBase"
+	shrine_base.position = Vector3(0.0, 1.4, 102.0)
+	KenneyAssets.add_collision_box(shrine_base)
+	parent.add_child(shrine_base)
+	var shrine_trophy: Node3D = KenneyAssets.instantiate(PACK_ARENA, "trophy", 1.35, 0.0, false)
+	shrine_trophy.position = Vector3(0.0, 2.95, 102.0)
+	parent.add_child(shrine_trophy)
+	_add_visual_box(parent, "DecisionShrineRune", Vector3(0.0, 2.75, 102.0), Vector3(0.75, 0.24, 0.75), mat_rune, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 
-	# Scenic vista terrace at Z = 114..122
-	var vista_ring: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(4.0, 4.3, 0.04, 14), mat_stone, "ScenicVistaPad", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	vista_ring.position = Vector3(0.0, 1.42, 118.0)
-	parent.add_child(vista_ring)
-	_add_visual_box(parent, "VistaLanternGlow", Vector3(-3.2, 2.4, 118.0), Vector3(0.32, 0.36, 0.32), mat_lantern_glow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	# Dry scenic stone vista terrace at Z = 118
+	var vista: MeshInstance3D = MeshFactory.make_mesh_instance(MeshFactory.create_cylinder(3.8, 4.0, 0.08, 18), mat_dais, "ScenicVistaPad", GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	vista.position = Vector3(0.0, 1.43, 118.0)
+	parent.add_child(vista)
+
+	var bench: Node3D = KenneyAssets.instantiate(PACK_TOWN, "stall-bench", 2.1, 90.0, true)
+	bench.position = Vector3(2.2, 1.4, 118.5)
+	parent.add_child(bench)
+
+	_build_camp_lantern(parent, "VistaLantern", Vector3(-3.2, 1.4, 118.0), mat_lantern_glow, lantern_lights)
 
 	var twilight_light: OmniLight3D = OmniLight3D.new()
 	twilight_light.name = "SanctuaryTwilightGlow"

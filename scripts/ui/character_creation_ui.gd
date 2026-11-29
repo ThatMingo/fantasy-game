@@ -51,6 +51,7 @@ var _count_buttons: Array[Button] = []
 var _body_container: Control
 var _start_button: Button
 var _close_button: Button
+var _prompt_bar: HBoxContainer
 
 
 func _init() -> void:
@@ -156,6 +157,13 @@ func _build_shell() -> void:
 	_body_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_body_container)
 
+	_prompt_bar = ControllerUIHelper.build_prompt_bar([
+		{"action": "ui_nav", "label": "Navigate"},
+		{"action": "ui_accept", "label": "Select"},
+		{"action": "ui_cancel", "label": "Close / Back"},
+	])
+	vbox.add_child(_prompt_bar)
+
 
 func _clear_body() -> void:
 	if _body_container == null:
@@ -189,6 +197,8 @@ func open_creation(player_count: int = 1) -> void:
 	_build_creation_columns()
 	refresh_creation_ui()
 	visible = true
+	ControllerUIHelper.wire_scroll_containers_follow_focus(_body_container)
+	ControllerUIHelper.apply_focus_visuals_recursive(_main_panel)
 
 
 func _build_creation_columns() -> void:
@@ -670,6 +680,8 @@ func open_stat_redistribution(player_id: int) -> bool:
 
 	_refresh_redistribution_ui()
 	visible = true
+	ControllerUIHelper.wire_scroll_containers_follow_focus(_body_container)
+	ControllerUIHelper.grab_first_focus(_body_container)
 	return true
 
 
@@ -757,6 +769,8 @@ func open_species_shop(player_id: int) -> bool:
 
 	_refresh_species_shop_ui()
 	visible = true
+	ControllerUIHelper.wire_scroll_containers_follow_focus(_body_container)
+	ControllerUIHelper.grab_first_focus(_body_container)
 	return true
 
 
@@ -809,6 +823,7 @@ func _make_button(text: String, on_pressed: Callable) -> Button:
 	btn.add_theme_stylebox_override("hover", _make_box(Color(0.34, 0.26, 0.18, 0.98), COLOR_GOLD, 5, 1, 6))
 	btn.add_theme_stylebox_override("pressed", _make_box(Color(0.20, 0.15, 0.10, 0.98), COLOR_GOLD, 5, 2, 6))
 	btn.add_theme_stylebox_override("disabled", _make_box(Color(0.16, 0.14, 0.13, 0.75), Color(0.45, 0.42, 0.38, 0.5), 5, 1, 6))
+	btn.add_theme_stylebox_override("focus", ControllerUIHelper.make_focus_stylebox(5))
 	btn.pressed.connect(on_pressed)
 	return btn
 

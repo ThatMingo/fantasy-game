@@ -59,6 +59,25 @@ static func make_foliage_material(
 	return make_matte_material(color, 0.84, 0.0)
 
 
+static func make_metal_material(
+	color: Color = Color(0.68, 0.72, 0.78),
+	roughness: float = 0.36,
+	metallic: float = 0.65
+) -> StandardMaterial3D:
+	return make_matte_material(color, roughness, metallic)
+
+
+static func make_glass_material(
+	color: Color = Color(0.74, 0.88, 0.98, 0.55)
+) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.08
+	mat.metallic = 0.1
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return mat
+
+
 static func create_box(size: Vector3) -> BoxMesh:
 	var mesh: BoxMesh = BoxMesh.new()
 	mesh.size = size

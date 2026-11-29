@@ -11,6 +11,7 @@ signal open_inventory_requested()
 signal open_map_requested()
 signal open_services_requested()
 signal open_settings_requested()
+signal save_game_requested()
 
 const COLOR_CARD_BG: Color = Color(0.16, 0.12, 0.09, 0.84)
 const COLOR_CARD_BORDER: Color = Color(0.84, 0.68, 0.34, 0.86)
@@ -61,10 +62,13 @@ var _banner_timer: float = 0.0
 
 var _quick_strip: PanelContainer
 var _controls_bar: PanelContainer
-var _controls_label: Label
+var _controls_prompt_bar: HBoxContainer
 
 var _pause_overlay: ColorRect
 var _pause_panel: PanelContainer
+var _pause_bindings_lbl: Label
+var _pause_prompt_bar: HBoxContainer
+var _pause_focus_controls: Array[Control] = []
 var _sprint_toggle_btn: Button
 var _dmg_mode_btn: Button
 var _hud_layout_btn: Button
@@ -157,14 +161,26 @@ func show_edge_warning(text: String) -> void:
 		return
 	if not SettingsManager.screen_edge_warnings or text.is_empty():
 		_edge_warning_badge.visible = false
+		_sync_banner_vertical_offset()
 		return
 	_edge_warning_label.text = text
 	_edge_warning_badge.visible = true
+	_sync_banner_vertical_offset()
 
 
 func hide_edge_warning() -> void:
 	if _edge_warning_badge != null:
 		_edge_warning_badge.visible = false
+	_sync_banner_vertical_offset()
+
+
+func _sync_banner_vertical_offset() -> void:
+	if _banner_panel == null:
+		return
+	var edge_visible: bool = _edge_warning_badge != null and _edge_warning_badge.visible
+	var top_y: float = 224.0 if edge_visible else 192.0
+	_banner_panel.offset_top = top_y
+	_banner_panel.offset_bottom = top_y + 58.0
 
 
 func _connect_signals() -> void:
@@ -204,6 +220,10 @@ func _connect_signals() -> void:
 		EventBus.player_revived.connect(_on_player_revived)
 	if not SettingsManager.settings_changed.is_connected(_on_settings_changed):
 		SettingsManager.settings_changed.connect(_on_settings_changed)
+	var ir: Node = get_tree().root.get_node_or_null("InputRouter") if is_inside_tree() else null
+	if ir != null and ir.has_signal("prompt_family_changed"):
+		if not ir.is_connected("prompt_family_changed", _on_prompt_family_changed):
+			ir.connect("prompt_family_changed", _on_prompt_family_changed)
 
 
 func _disconnect_signals() -> void:
@@ -243,6 +263,10 @@ func _disconnect_signals() -> void:
 		EventBus.player_revived.disconnect(_on_player_revived)
 	if SettingsManager.settings_changed.is_connected(_on_settings_changed):
 		SettingsManager.settings_changed.disconnect(_on_settings_changed)
+	var ir: Node = get_tree().root.get_node_or_null("InputRouter") if is_inside_tree() else null
+	if ir != null and ir.has_signal("prompt_family_changed"):
+		if ir.is_connected("prompt_family_changed", _on_prompt_family_changed):
+			ir.disconnect("prompt_family_changed", _on_prompt_family_changed)
 
 
 func _get_effective_card_bg() -> Color:
@@ -848,28 +872,36 @@ func _build_controls_bar() -> void:
 	_controls_bar = PanelContainer.new()
 	_controls_bar.name = "ControlsHintBar"
 	_controls_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style: StyleBoxFlat = _make_card_style(Color(0.84, 0.68, 0.34, 0.45), Color(0.14, 0.10, 0.08, 0.72))
-	style.content_margin_left = 12.0
-	style.content_margin_right = 12.0
-	style.content_margin_top = 4.0
-	style.content_margin_bottom = 4.0
+	var style: StyleBoxFlat = _make_card_style(Color(0.84, 0.68, 0.34, 0.45), Color(0.14, 0.10, 0.08, 0.78))
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 3.0
+	style.content_margin_bottom = 3.0
 	_controls_bar.add_theme_stylebox_override("panel", style)
 	_controls_bar.anchor_left = 0.5
 	_controls_bar.anchor_right = 0.5
 	_controls_bar.anchor_top = 1.0
 	_controls_bar.anchor_bottom = 1.0
-	_controls_bar.offset_left = -455.0
-	_controls_bar.offset_right = 455.0
-	_controls_bar.offset_top = -36.0
-	_controls_bar.offset_bottom = -8.0
+	_controls_bar.offset_left = -560.0
+	_controls_bar.offset_right = 560.0
+	_controls_bar.offset_top = -38.0
+	_controls_bar.offset_bottom = -6.0
 	_root_control.add_child(_controls_bar)
 
-	_controls_label = Label.new()
-	_controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_controls_label.add_theme_font_size_override("font_size", 11)
-	_controls_label.add_theme_color_override("font_color", COLOR_MUTED_CREAM)
-	_controls_label.text = "Move: L-Stick / WASD · Arrows  |  Attack: X / J · K  |  Dodge/Sprint: A / Space · R-Shift  |  Abilities: Y,B / Q,E · U,O  |  Pause: Start / Esc"
-	_controls_bar.add_child(_controls_label)
+	var bar_actions: Array[Dictionary] = [
+		{"action": "attack", "label": "Attack"},
+		{"action": "heavy_attack", "label": "Heavy"},
+		{"action": "dodge", "label": "Dodge/Sprint"},
+		{"action": "block", "label": "Block"},
+		{"action": "ability_1", "label": "Ab 1"},
+		{"action": "ability_2", "label": "Ab 2"},
+		{"action": "interact", "label": "Interact"},
+		{"action": "potion", "label": "Potion"},
+		{"action": "map", "label": "Map"},
+		{"action": "pause", "label": "Menu"},
+	]
+	_controls_prompt_bar = ControllerUIHelper.build_prompt_bar(bar_actions)
+	_controls_bar.add_child(_controls_prompt_bar)
 
 
 func _build_pause_overlay() -> void:
@@ -887,10 +919,10 @@ func _build_pause_overlay() -> void:
 	_pause_panel.anchor_right = 0.5
 	_pause_panel.anchor_top = 0.5
 	_pause_panel.anchor_bottom = 0.5
-	_pause_panel.offset_left = -310.0
-	_pause_panel.offset_right = 310.0
-	_pause_panel.offset_top = -275.0
-	_pause_panel.offset_bottom = 275.0
+	_pause_panel.offset_left = -330.0
+	_pause_panel.offset_right = 330.0
+	_pause_panel.offset_top = -295.0
+	_pause_panel.offset_bottom = 295.0
 	_pause_overlay.add_child(_pause_panel)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
@@ -910,6 +942,7 @@ func _build_pause_overlay() -> void:
 	menu_grid.add_theme_constant_override("v_separation", 6)
 	vbox.add_child(menu_grid)
 
+	_pause_focus_controls.clear()
 	var menu_buttons: Array[Array] = [
 		["Character Creation / Stats", func() -> void: open_character_requested.emit()],
 		["Abilities / Roll", func() -> void: open_abilities_requested.emit()],
@@ -917,27 +950,21 @@ func _build_pause_overlay() -> void:
 		["Zone / World Map", func() -> void: open_map_requested.emit()],
 		["Main Zone Services", func() -> void: open_services_requested.emit()],
 		["Settings", _on_open_settings_pressed],
+		["Save Game", func() -> void: save_game_requested.emit()],
 	]
 	for spec: Array in menu_buttons:
 		var m_btn: Button = Button.new()
 		m_btn.text = str(spec[0])
 		m_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		m_btn.pressed.connect(spec[1] as Callable)
+		ControllerUIHelper.apply_focus_visuals(m_btn)
 		menu_grid.add_child(m_btn)
+		_pause_focus_controls.append(m_btn)
 
-	var bindings_lbl: Label = Label.new()
-	bindings_lbl.text = (
-		"PlayStation / Xbox / Steam Controller  &  Couch Keyboard (P1–P4):\n"
-		+ "• Move: Left Stick  (WASD / Arrows)   |   Attack: X / RT  (J / K)\n"
-		+ "• Block / Parry: LB / LT  (L / I)   |   Dodge / Sprint: A  (Space / R-Shift)\n"
-		+ "• Active Abilities & Synergy (Y+B): Y, B  (Q, E / U, O)\n"
-		+ "• Interact / Revive: RB  (F / Enter)   |   Potion: D-Pad Up  (R / P)\n"
-		+ "• Weapon Switch: D-Pad L/R  (Tab / N)   |   Drop Item: D-Pad Down  (G / M)\n"
-		+ "• Day/Night Fast-Forward: L3+R3  (T)"
-	)
-	bindings_lbl.add_theme_font_size_override("font_size", 11)
-	bindings_lbl.add_theme_color_override("font_color", COLOR_CREAM)
-	vbox.add_child(bindings_lbl)
+	_pause_bindings_lbl = Label.new()
+	_pause_bindings_lbl.add_theme_font_size_override("font_size", 11)
+	_pause_bindings_lbl.add_theme_color_override("font_color", COLOR_CREAM)
+	vbox.add_child(_pause_bindings_lbl)
 
 	var settings_row: VBoxContainer = VBoxContainer.new()
 	settings_row.add_theme_constant_override("separation", 5)
@@ -945,21 +972,37 @@ func _build_pause_overlay() -> void:
 
 	_sprint_toggle_btn = Button.new()
 	_sprint_toggle_btn.pressed.connect(_on_sprint_mode_pressed)
+	ControllerUIHelper.apply_focus_visuals(_sprint_toggle_btn)
 	settings_row.add_child(_sprint_toggle_btn)
+	_pause_focus_controls.append(_sprint_toggle_btn)
 
 	_dmg_mode_btn = Button.new()
 	_dmg_mode_btn.pressed.connect(_on_damage_numbers_mode_pressed)
+	ControllerUIHelper.apply_focus_visuals(_dmg_mode_btn)
 	settings_row.add_child(_dmg_mode_btn)
+	_pause_focus_controls.append(_dmg_mode_btn)
 
 	_hud_layout_btn = Button.new()
 	_hud_layout_btn.pressed.connect(_on_hud_layout_pressed)
+	ControllerUIHelper.apply_focus_visuals(_hud_layout_btn)
 	settings_row.add_child(_hud_layout_btn)
+	_pause_focus_controls.append(_hud_layout_btn)
 
 	_resume_btn = Button.new()
 	_resume_btn.text = "Resume Adventure"
 	_resume_btn.pressed.connect(_on_resume_pressed)
+	ControllerUIHelper.apply_focus_visuals(_resume_btn)
 	vbox.add_child(_resume_btn)
+	_pause_focus_controls.append(_resume_btn)
 
+	_pause_prompt_bar = ControllerUIHelper.build_prompt_bar([
+		{"action": "ui_nav", "label": "Navigate"},
+		{"action": "ui_accept", "label": "Select"},
+		{"action": "ui_cancel", "label": "Resume"},
+	])
+	vbox.add_child(_pause_prompt_bar)
+
+	_refresh_pause_bindings_text()
 	_sync_pause_buttons()
 
 
@@ -1014,7 +1057,9 @@ func _apply_hud_settings() -> void:
 		_controls_bar.add_theme_stylebox_override("panel", ctrl_style)
 
 	if _quick_strip != null:
-		_quick_strip.visible = not is_minimal
+		var kb_active: bool = ControllerUIHelper.get_active_family() == 3
+		var is_split_cam: bool = _camera_rig != null and _camera_rig.is_split
+		_quick_strip.visible = (not is_minimal) and kb_active and (not is_split_cam)
 		_quick_strip.add_theme_stylebox_override("panel", _make_card_style(border_col, bg_col))
 
 	if _interaction_prompt_chip != null and not SettingsManager.show_interaction_prompts:
@@ -1112,8 +1157,10 @@ func _update_player_cards() -> void:
 
 		var ab1_lbl: Label = card_dict["ab1_label"] as Label
 		var ab2_lbl: Label = card_dict["ab2_label"] as Label
-		var ab1_key: String = "[Y/Q]" if i == 0 else ("[Y/U]" if i == 1 else "[Y]")
-		var ab2_key: String = "[B/E]" if i == 0 else ("[B/O]" if i == 1 else "[B]")
+		var ab1_prompt: String = ControllerUIHelper.get_prompt("ability_1")
+		var ab2_prompt: String = ControllerUIHelper.get_prompt("ability_2")
+		var ab1_key: String = "[%s]" % ab1_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "[U]"
+		var ab2_key: String = "[%s]" % ab2_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "[O]"
 		if p.active_ability_ids.size() >= 1:
 			var ab1: CombatTypes.AbilityDef = CombatTypes.get_ability(p.active_ability_ids[0])
 			ab1_lbl.text = "%s %s" % [ab1_key, ab1.display_name if ab1 != null else p.active_ability_ids[0]]
@@ -1126,9 +1173,25 @@ func _update_player_cards() -> void:
 			ab2_lbl.text = ab2_key + " —"
 
 	if any_downed and SettingsManager.screen_edge_warnings:
-		show_edge_warning("⚠ Party Member Downed — Approach & Press Revive!")
+		show_edge_warning("⚠ Party Member Downed — Approach & Hold %s!" % ControllerUIHelper.get_prompt("interact"))
 	elif _edge_warning_badge != null and _edge_warning_badge.visible and "Downed" in _edge_warning_label.text:
 		hide_edge_warning()
+
+
+func _format_quest_title(quest_id: String, q_data: Dictionary) -> String:
+	var explicit_title: String = str(q_data.get("title", ""))
+	if not explicit_title.is_empty():
+		return explicit_title
+	match quest_id:
+		"msq_1_road_to_meadow":
+			return "Road to Sunlit Meadow"
+		"msq_2_briar_overlook":
+			return "Shadow Over Briar Overlook"
+		"sq_lost_crate":
+			return "The Lost Guild Cargo"
+		"sq_mossy_relic":
+			return "Mossy Hollow Relic"
+	return quest_id.replace("_", " ").capitalize()
 
 
 func _update_zone_header() -> void:
@@ -1149,7 +1212,7 @@ func _update_zone_header() -> void:
 		else:
 			var first_q_key: Variant = p0.active_quests.keys()[0]
 			var q_data: Dictionary = p0.active_quests[first_q_key] as Dictionary
-			var q_title: String = str(q_data.get("title", str(first_q_key)))
+			var q_title: String = _format_quest_title(str(first_q_key), q_data)
 			var q_prog: int = int(q_data.get("progress", 0))
 			var q_targ: int = int(q_data.get("target", 1))
 			_subquest_label.text = "Quest: %s (%d/%d)" % [q_title, q_prog, q_targ]
@@ -1179,6 +1242,12 @@ func _update_zone_badges() -> void:
 				pid + 1, dps, int(round(tot)), crits
 			]
 
+	if _quick_strip != null:
+		var is_minimal: bool = SettingsManager.hud_layout == Terms.HudLayoutMode.MINIMAL
+		var kb_active: bool = ControllerUIHelper.get_active_family() == 3
+		var is_split_cam: bool = _camera_rig != null and _camera_rig.is_split
+		_quick_strip.visible = (not is_minimal) and kb_active and (not is_split_cam)
+
 
 func _update_fps_counter() -> void:
 	if _fps_badge == null:
@@ -1193,11 +1262,12 @@ func _update_clock_and_rolls() -> void:
 		var icon: String = "☾" if WorldState.is_night() else "☀"
 		_clock_label.text = "%s %s" % [icon, WorldState.get_time_formatted()]
 	if _ff_badge != null:
+		var ff_key: String = ControllerUIHelper.get_prompt("fast_forward")
 		if WorldState.is_fast_forward:
-			_ff_badge.text = "[T] x%d" % int(WorldState.fast_forward_scale)
+			_ff_badge.text = "[%s] x%d" % [ff_key, int(WorldState.fast_forward_scale)]
 			_ff_badge.add_theme_color_override("font_color", COLOR_GOLD)
 		else:
-			_ff_badge.text = "[T] Fast"
+			_ff_badge.text = "[%s] Fast" % ff_key
 			_ff_badge.add_theme_color_override("font_color", COLOR_MUTED_CREAM)
 	if _ability_roll_badge != null:
 		var show_prompts: bool = bool(SettingsManager.hud_visible_elements.get("ability_prompts", true))
@@ -1232,6 +1302,7 @@ func show_notification(title: String, subtitle: String, accent_color: Color = CO
 	_banner_panel.visible = true
 	_banner_panel.modulate.a = 1.0
 	_banner_timer = 3.6
+	_sync_banner_vertical_offset()
 
 
 func _update_banner(delta: float) -> void:
@@ -1424,6 +1495,75 @@ func _on_pause_toggled(paused: bool, _source_player_id: int) -> void:
 	if _pause_overlay != null:
 		_pause_overlay.visible = paused
 	_sync_pause_buttons()
+	if paused:
+		refocus_pause_menu()
+
+
+func refocus_pause_menu() -> void:
+	if _pause_overlay == null or not _pause_overlay.visible or _pause_panel == null:
+		return
+	ControllerUIHelper.wire_focus_chain(_pause_focus_controls, SettingsManager.menu_wraparound, true)
+	ControllerUIHelper.grab_first_focus(_pause_panel)
+
+
+func is_pause_menu_visible() -> bool:
+	return _pause_overlay != null and _pause_overlay.visible
+
+
+func _refresh_pause_bindings_text() -> void:
+	if _pause_bindings_lbl == null:
+		return
+	var ir: Node = get_tree().root.get_node_or_null("InputRouter") if is_inside_tree() else null
+	var fam_name: String = str(ir.call("get_prompt_family_name")) if ir != null and ir.has_method("get_prompt_family_name") else "Controller"
+	_pause_bindings_lbl.text = (
+		"Active Controls (%s):\n" % fam_name
+		+ "• Move: %s   |   Aim: %s   |   Attack / Heavy: %s / %s\n" % [
+			ControllerUIHelper.get_prompt("move"),
+			ControllerUIHelper.get_prompt("aim"),
+			ControllerUIHelper.get_prompt("attack"),
+			ControllerUIHelper.get_prompt("heavy_attack"),
+		]
+		+ "• Dodge / Sprint: %s   |   Block / Parry: %s   |   Interact / Revive: %s\n" % [
+			ControllerUIHelper.get_prompt("dodge"),
+			ControllerUIHelper.get_prompt("block"),
+			ControllerUIHelper.get_prompt("interact"),
+		]
+		+ "• Abilities & Synergy (%s): %s, %s   |   Potion: %s   |   Weapon: %s\n" % [
+			ControllerUIHelper.get_prompt("synergy"),
+			ControllerUIHelper.get_prompt("ability_1"),
+			ControllerUIHelper.get_prompt("ability_2"),
+			ControllerUIHelper.get_prompt("potion"),
+			ControllerUIHelper.get_prompt("weapon_switch"),
+		]
+		+ "• Map: %s   |   Fast-Forward: %s   |   Debug Menu: %s" % [
+			ControllerUIHelper.get_prompt("map"),
+			ControllerUIHelper.get_prompt("fast_forward"),
+			ControllerUIHelper.get_prompt("debug_menu"),
+		]
+	)
+
+
+func _on_prompt_family_changed(_family: int) -> void:
+	_refresh_pause_bindings_text()
+	_update_player_cards()
+	_update_clock_and_rolls()
+	_apply_hud_settings()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _pause_overlay == null or not _pause_overlay.visible:
+		return
+	var ir: Node = get_tree().root.get_node_or_null("InputRouter") if is_inside_tree() else null
+	if ir != null and ir.has_method("is_gameplay_input_blocked"):
+		# Higher overlays handle ui_cancel first; only close pause if no higher CanvasLayer modal is visible
+		var parent_node: Node = get_parent()
+		if parent_node != null:
+			for child: Node in parent_node.get_children():
+				if child != self and child is CanvasLayer and (child as CanvasLayer).visible and (child as CanvasLayer).layer > layer:
+					return
+	if event.is_action_pressed("ui_cancel"):
+		_on_resume_pressed()
+		get_viewport().set_input_as_handled()
 
 
 func _on_notification_banner(title: String, subtitle: String, accent_color: Color) -> void:

@@ -8,6 +8,7 @@ extends Node3D
 var world_root: Node3D
 var day_night_cycle: DayNightCycle
 var zone_manager: ZoneManager
+var interior_manager: InteriorManager
 var camera_rig: CouchCameraRig
 var hud: GameHUD
 var audio_manager: AudioManager
@@ -28,7 +29,7 @@ var housing_system: HousingSystem
 var guild_system: GuildSystem
 var arena_training_system: ArenaTrainingSystem
 
-# 7 UI CanvasLayer overlays
+# 7 UI CanvasLayer overlays + Debug Menu
 var character_creation_ui: CharacterCreationUI
 var ability_roll_ui: AbilityRollUI
 var inventory_shop_ui: InventoryShopUI
@@ -36,6 +37,7 @@ var dialogue_ui: DialogueUI
 var map_ui: MapUI
 var life_systems_ui: LifeSystemsUI
 var settings_ui: SettingsUI
+var debug_menu_ui: DebugMenuUI
 
 var players_container: Node3D
 var enemies_container: Node3D
@@ -54,6 +56,9 @@ var _enemy_hitboxes: Dictionary = {}
 var _npc_specs: Dictionary = {}
 var _wild_data: Dictionary = {}
 var _main_data: Dictionary = {}
+var _debug_enemies: Array[EnemyBase] = []
+var _split_cam_test_active: bool = false
+var _last_pause_toggle_msec: int = -9999
 
 
 func _ready() -> void:
@@ -72,6 +77,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var kev: InputEventKey = event as InputEventKey
 	if not kev.pressed or kev.echo:
+		return
+	if _is_any_modal_open():
 		return
 	match kev.keycode:
 		KEY_C:
@@ -202,6 +209,30 @@ func _build_world_and_systems() -> void:
 	hud.set_camera_rig(camera_rig)
 	hud.refresh_hud()
 
+	interior_manager = InteriorManager.new()
+	interior_manager.name = "InteriorManager"
+	world_root.add_child(interior_manager)
+	var doors_raw: Array = _main_data.get("building_doors", []) as Array
+	var typed_doors: Array[Dictionary] = []
+	for d_val: Variant in doors_raw:
+		if d_val is Dictionary:
+			typed_doors.append(d_val as Dictionary)
+	interior_manager.setup(
+		world_root,
+		typed_doors,
+		func() -> Array: return player_nodes,
+		camera_rig,
+		interactables_container
+	)
+	_spawn_npcs(interior_manager.get_interior_npc_spawns())
+	_spawn_interactables(interior_manager.get_interior_interactable_spawns())
+	_register_world_lights(interior_manager.get_interior_lights())
+	var p0_prof_home: CoopSession.PlayerProfile = CoopSession.get_player(0)
+	if p0_prof_home != null:
+		interior_manager.sync_starting_home(housing_system, p0_prof_home)
+	if not interior_manager.door_prompt_changed.is_connected(_on_interior_door_prompt_changed):
+		interior_manager.door_prompt_changed.connect(_on_interior_door_prompt_changed)
+
 	audio_manager = AudioManager.new()
 	audio_manager.name = "AudioManager"
 	add_child(audio_manager)
@@ -247,6 +278,49 @@ func _attach_ui_overlays() -> void:
 	settings_ui = SettingsUI.new()
 	settings_ui.name = "SettingsUI"
 	add_child(settings_ui)
+
+	debug_menu_ui = DebugMenuUI.new()
+	debug_menu_ui.name = "DebugMenuUI"
+	add_child(debug_menu_ui)
+	debug_menu_ui.setup({
+		"inventory_manager": inventory_manager,
+		"crafting_system": crafting_system,
+		"housing_system": housing_system,
+		"ability_roll_system": ability_roll_system,
+		"interior_manager": interior_manager,
+	})
+	if not debug_menu_ui.ui_closed.is_connected(_on_any_modal_closed):
+		debug_menu_ui.ui_closed.connect(_on_any_modal_closed)
+	if not debug_menu_ui.teleport_requested.is_connected(_on_debug_teleport_requested):
+		debug_menu_ui.teleport_requested.connect(_on_debug_teleport_requested)
+	if not debug_menu_ui.interior_teleport_requested.is_connected(_on_debug_interior_teleport_requested):
+		debug_menu_ui.interior_teleport_requested.connect(_on_debug_interior_teleport_requested)
+	if not debug_menu_ui.exit_interior_requested.is_connected(_on_debug_exit_interior_requested):
+		debug_menu_ui.exit_interior_requested.connect(_on_debug_exit_interior_requested)
+	if not debug_menu_ui.spawn_enemy_requested.is_connected(_on_debug_spawn_enemy):
+		debug_menu_ui.spawn_enemy_requested.connect(_on_debug_spawn_enemy)
+	if not debug_menu_ui.clear_enemies_requested.is_connected(_on_debug_clear_enemies):
+		debug_menu_ui.clear_enemies_requested.connect(_on_debug_clear_enemies)
+	if not debug_menu_ui.couch_player_count_requested.is_connected(_on_debug_couch_player_count):
+		debug_menu_ui.couch_player_count_requested.connect(_on_debug_couch_player_count)
+	if not debug_menu_ui.toggle_split_camera_test_requested.is_connected(_on_debug_toggle_split_camera_test):
+		debug_menu_ui.toggle_split_camera_test_requested.connect(_on_debug_toggle_split_camera_test)
+
+	if not character_creation_ui.ui_closed.is_connected(_on_any_modal_closed):
+		character_creation_ui.ui_closed.connect(_on_any_modal_closed)
+	if not ability_roll_ui.ui_closed.is_connected(_on_ability_ui_closed):
+		ability_roll_ui.ui_closed.connect(_on_ability_ui_closed)
+	if not inventory_shop_ui.ui_closed.is_connected(_on_any_modal_closed):
+		inventory_shop_ui.ui_closed.connect(_on_any_modal_closed)
+	if not dialogue_ui.dialogue_completed.is_connected(_on_any_modal_closed):
+		dialogue_ui.dialogue_completed.connect(_on_any_modal_closed)
+	if not map_ui.map_closed.is_connected(_on_map_ui_closed):
+		map_ui.map_closed.connect(_on_map_ui_closed)
+	if not life_systems_ui.ui_closed.is_connected(_on_any_modal_closed):
+		life_systems_ui.ui_closed.connect(_on_any_modal_closed)
+	if not settings_ui.ui_closed.is_connected(_on_any_modal_closed):
+		settings_ui.ui_closed.connect(_on_any_modal_closed)
+
 	if hud != null:
 		hud.set_settings_ui(settings_ui)
 		if not hud.open_character_requested.is_connected(_on_hud_open_character):
@@ -261,6 +335,8 @@ func _attach_ui_overlays() -> void:
 			hud.open_services_requested.connect(_on_hud_open_services)
 		if not hud.open_settings_requested.is_connected(_on_hud_open_settings):
 			hud.open_settings_requested.connect(_on_hud_open_settings)
+		if not hud.save_game_requested.is_connected(_on_hud_save_game):
+			hud.save_game_requested.connect(_on_hud_save_game)
 
 
 func sync_camera_targets() -> void:
@@ -519,6 +595,14 @@ func _connect_global_events() -> void:
 		EventBus.damage_dealt.connect(_on_damage_dealt)
 	if not EventBus.objective_updated.is_connected(_on_objective_updated):
 		EventBus.objective_updated.connect(_on_objective_updated)
+	if not EventBus.home_updated.is_connected(_on_home_updated):
+		EventBus.home_updated.connect(_on_home_updated)
+	if not InputRouter.debug_menu_requested.is_connected(_on_debug_menu_requested):
+		InputRouter.debug_menu_requested.connect(_on_debug_menu_requested)
+	if not InputRouter.map_requested.is_connected(_on_input_map_requested):
+		InputRouter.map_requested.connect(_on_input_map_requested)
+	if not InputRouter.zoom_step_requested.is_connected(_on_input_zoom_step):
+		InputRouter.zoom_step_requested.connect(_on_input_zoom_step)
 
 
 func _disconnect_global_events() -> void:
@@ -532,21 +616,37 @@ func _disconnect_global_events() -> void:
 		EventBus.damage_dealt.disconnect(_on_damage_dealt)
 	if EventBus.objective_updated.is_connected(_on_objective_updated):
 		EventBus.objective_updated.disconnect(_on_objective_updated)
+	if EventBus.home_updated.is_connected(_on_home_updated):
+		EventBus.home_updated.disconnect(_on_home_updated)
+	if InputRouter.debug_menu_requested.is_connected(_on_debug_menu_requested):
+		InputRouter.debug_menu_requested.disconnect(_on_debug_menu_requested)
+	if InputRouter.map_requested.is_connected(_on_input_map_requested):
+		InputRouter.map_requested.disconnect(_on_input_map_requested)
+	if InputRouter.zoom_step_requested.is_connected(_on_input_zoom_step):
+		InputRouter.zoom_step_requested.disconnect(_on_input_zoom_step)
 
 
 func _physics_process(_delta: float) -> void:
-	for p: PlayerCharacter in player_nodes:
-		if is_instance_valid(p) and p.profile != null and p.profile.is_local:
-			var frame: PlayerInputFrame = InputRouter.get_input_frame(p.player_id)
-			if frame.pause_just_pressed:
-				WorldState.set_paused(not WorldState.is_paused, p.player_id)
-				break
+	var any_modal: bool = _is_any_modal_open()
+	var pause_open: bool = hud != null and hud.is_pause_menu_visible()
+	InputRouter.set_ui_blocking_gameplay(any_modal or pause_open)
 
-	if WorldState.is_paused:
+	if not any_modal:
+		for p: PlayerCharacter in player_nodes:
+			if is_instance_valid(p) and p.profile != null and p.profile.is_local:
+				var frame: PlayerInputFrame = InputRouter.get_input_frame(p.player_id)
+				if frame.pause_just_pressed:
+					_last_pause_toggle_msec = Time.get_ticks_msec()
+					WorldState.set_paused(not WorldState.is_paused, p.player_id)
+					break
+
+	if WorldState.is_paused or any_modal:
 		return
 
 	for p: PlayerCharacter in player_nodes:
 		if is_instance_valid(p):
+			if p.profile != null and p.profile.is_local and InputRouter.is_heavy_attack_just_pressed(p.player_id):
+				p.heavy_attack()
 			zone_manager.update_player_location(p.player_id, p.global_position)
 
 
@@ -859,6 +959,12 @@ func _on_interactable_interacted(interactable: Node3D, player: PlayerCharacter) 
 		"home_door":
 			if life_systems_ui != null:
 				life_systems_ui.open_ui(prof, 2, cur_zone)
+		"personal_storage":
+			if life_systems_ui != null:
+				life_systems_ui.open_ui(prof, 2, cur_zone)
+		"merchant_counter":
+			if inventory_shop_ui != null:
+				inventory_shop_ui.open_ui(prof, 2, "main_zone_merchant", cur_zone)
 		"guild_board":
 			if life_systems_ui != null:
 				life_systems_ui.open_ui(prof, 3, cur_zone)
@@ -989,3 +1095,208 @@ func get_player_node(player_id: int) -> PlayerCharacter:
 		if is_instance_valid(p) and p.player_id == player_id:
 			return p
 	return null
+
+
+func _is_any_modal_open() -> bool:
+	if character_creation_ui != null and character_creation_ui.visible:
+		return true
+	if ability_roll_ui != null and ability_roll_ui.is_open():
+		return true
+	if inventory_shop_ui != null and inventory_shop_ui.is_open():
+		return true
+	if dialogue_ui != null and dialogue_ui.is_open():
+		return true
+	if map_ui != null and map_ui.is_open():
+		return true
+	if life_systems_ui != null and life_systems_ui.is_open():
+		return true
+	if settings_ui != null and settings_ui.is_open():
+		return true
+	if debug_menu_ui != null and debug_menu_ui.is_open():
+		return true
+	return false
+
+
+func _on_ability_ui_closed(_player_id: int) -> void:
+	_on_any_modal_closed()
+
+
+func _on_map_ui_closed(_player_id: int) -> void:
+	_on_any_modal_closed()
+
+
+func _on_any_modal_closed() -> void:
+	var any_modal: bool = _is_any_modal_open()
+	var pause_open: bool = hud != null and hud.is_pause_menu_visible()
+	InputRouter.set_ui_blocking_gameplay(any_modal or pause_open)
+	if not any_modal and pause_open and hud != null:
+		hud.refocus_pause_menu()
+
+
+func _on_interior_door_prompt_changed(prompt_text: String) -> void:
+	if hud == null:
+		return
+	if prompt_text.is_empty():
+		hud.hide_interaction_prompt()
+	else:
+		var glyph: String = ControllerUIHelper.get_prompt("interact")
+		hud.show_interaction_prompt("[%s] %s" % [glyph, prompt_text])
+
+
+func _on_home_updated(player_id: int, plot_id: String, _action: String) -> void:
+	if interior_manager == null or housing_system == null:
+		return
+	if plot_id != HousingSystem.STARTING_HOME_ID:
+		return
+	var prof: CoopSession.PlayerProfile = CoopSession.get_player(player_id)
+	if prof != null:
+		interior_manager.sync_starting_home(housing_system, prof)
+
+
+func _on_hud_save_game() -> void:
+	if save_manager == null:
+		return
+	var saved_ok: bool = true
+	for p_prof: CoopSession.PlayerProfile in CoopSession.get_local_players():
+		if not save_manager.save_character(p_prof):
+			saved_ok = false
+	if not save_manager.save_account():
+		saved_ok = false
+	if saved_ok:
+		EventBus.notification_banner.emit("Game Saved", "Party progress & account bank saved.", Color(0.56, 0.90, 0.58))
+	else:
+		EventBus.notification_banner.emit("Save Failed", "Could not write save files.", Color(0.96, 0.42, 0.34))
+
+
+func _on_debug_menu_requested() -> void:
+	if debug_menu_ui == null:
+		return
+	if not debug_menu_ui.is_open():
+		# If Start/Select briefly toggled pause or map within 150ms during combo, undo it cleanly
+		if Time.get_ticks_msec() - _last_pause_toggle_msec <= 150 and WorldState.is_paused:
+			WorldState.set_paused(false, 0)
+		if map_ui != null and map_ui.is_open():
+			map_ui.close_map()
+		debug_menu_ui.open_debug()
+	else:
+		debug_menu_ui.close_debug()
+
+
+func _on_input_map_requested(player_id: int) -> void:
+	if _is_any_modal_open() or WorldState.is_paused:
+		return
+	if map_ui != null:
+		var couch_only: bool = CoopSession.get_local_players().size() == CoopSession.get_player_count()
+		map_ui.open_map(player_id, "zone", couch_only)
+
+
+func _on_input_zoom_step(delta_zoom: float) -> void:
+	if camera_rig != null:
+		camera_rig.adjust_solo_zoom(delta_zoom)
+
+
+func _on_debug_teleport_requested(world_pos: Vector3) -> void:
+	if interior_manager != null and not interior_manager.get_current_building_id().is_empty():
+		interior_manager.exit_current_building(true)
+	_teleport_party_to(world_pos)
+
+
+func _on_debug_interior_teleport_requested(building_id: String) -> void:
+	if interior_manager != null:
+		interior_manager.enter_building(building_id, true)
+
+
+func _on_debug_exit_interior_requested() -> void:
+	if interior_manager != null:
+		interior_manager.exit_current_building(true)
+
+
+func _on_debug_spawn_enemy(enemy_type: String, is_elite: bool) -> void:
+	var anchor: Vector3 = Vector3(0.0, 0.2, 2.0)
+	if not player_nodes.is_empty() and is_instance_valid(player_nodes[0]):
+		anchor = player_nodes[0].global_position + Vector3(2.8, 0.0, 1.8)
+	var enemy: EnemyBase = EnemyBase.new()
+	var e_id: String = "debug_%s_%d" % [enemy_type, Time.get_ticks_msec()]
+	enemy.name = "DebugEnemy_" + e_id
+	enemy.enemy_type = enemy_type
+	enemy.enemy_id = e_id
+	enemy.is_objective_target = false
+	enemy.is_story_boss = false
+	enemy.position = anchor
+	enemies_container.add_child(enemy)
+	enemy.configure(enemy_type, e_id, false, is_elite)
+	if is_instance_valid(enemy) and not enemy.is_queued_for_deletion():
+		_wire_enemy_node(enemy)
+		_debug_enemies.append(enemy)
+
+
+func _on_debug_clear_enemies() -> void:
+	if world_root != null:
+		for child: Node in world_root.get_children():
+			if child is CombatProjectile:
+				var proj: CombatProjectile = child as CombatProjectile
+				if proj.owner_actor == null or not is_instance_valid(proj.owner_actor) or proj.owner_actor in _debug_enemies:
+					proj.queue_free()
+	for en: EnemyBase in _debug_enemies:
+		if is_instance_valid(en):
+			actor_map.erase(en.actor_id)
+			_enemy_hitboxes.erase(en.actor_id)
+			enemy_nodes.erase(en)
+			en.queue_free()
+	_debug_enemies.clear()
+
+
+func _on_debug_couch_player_count(target_count: int) -> void:
+	var anchor: Vector3 = Vector3(-2.0, 0.2, -2.0)
+	if not player_nodes.is_empty() and is_instance_valid(player_nodes[0]):
+		anchor = player_nodes[0].global_position
+	var cur_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
+	var cur_sub: Terms.SubzoneId = Terms.SubzoneId.SUNLIT_PLAZA
+	var p0_old: CoopSession.PlayerProfile = CoopSession.get_player(0)
+	if p0_old != null:
+		cur_zone = p0_old.current_zone
+		cur_sub = p0_old.current_subzone
+
+	for old_p: PlayerCharacter in player_nodes:
+		if is_instance_valid(old_p):
+			actor_map.erase(old_p.actor_id)
+			_player_hitboxes.erase(old_p.player_id)
+			ability_runners.erase(old_p.player_id)
+			old_p.queue_free()
+	player_nodes.clear()
+
+	CoopSession.set_couch_player_count(target_count)
+	var spawns: Array[Vector3] = []
+	for i: int in range(target_count):
+		var prof: CoopSession.PlayerProfile = CoopSession.get_player(i)
+		if prof != null:
+			prof.current_zone = cur_zone
+			prof.current_subzone = cur_sub
+			housing_system.ensure_starting_home(prof)
+		spawns.append(anchor + Vector3(-1.2 + float(i) * 2.2, 0.0, 0.0))
+
+	_spawn_players(spawns)
+	sync_camera_targets()
+	if hud != null:
+		hud.refresh_hud()
+
+
+func _on_debug_toggle_split_camera_test() -> void:
+	if player_nodes.size() < 2:
+		_on_debug_couch_player_count(2)
+	_split_cam_test_active = not _split_cam_test_active
+	var center: Vector3 = player_nodes[0].global_position if not player_nodes.is_empty() and is_instance_valid(player_nodes[0]) else Vector3(0.0, 0.2, 0.0)
+	for i: int in range(player_nodes.size()):
+		var p: PlayerCharacter = player_nodes[i]
+		if not is_instance_valid(p):
+			continue
+		p.velocity = Vector3.ZERO
+		if _split_cam_test_active:
+			var angle: float = float(i) * (TAU / maxf(2.0, float(player_nodes.size())))
+			p.global_position = center + Vector3(cos(angle) * 10.5, 0.0, sin(angle) * 10.5)
+		else:
+			p.global_position = center + Vector3(-1.4 + float(i) * 2.4, 0.0, 0.0)
+		zone_manager.update_player_location(p.player_id, p.global_position)
+	if camera_rig != null:
+		for _step: int in range(30):
+			camera_rig.update_camera(0.05)

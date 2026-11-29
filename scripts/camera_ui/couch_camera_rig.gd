@@ -5,20 +5,20 @@ extends Control
 
 const CAMERA_PITCH_DEG: float = -42.0
 const CAMERA_YAW_DEG: float = 45.0
-const CAMERA_FOV: float = 42.0
+const CAMERA_FOV: float = 44.0
 
 const SPLIT_DISTANCE: float = 14.5
 const MERGE_DISTANCE: float = 11.5
-const MIN_DIST: float = 16.5
+const MIN_DIST: float = 17.5
 const MAX_DIST: float = 25.0
-const SPLIT_CAM_DIST: float = 18.0
-const SOLO_CAM_DIST: float = 18.0
+const SPLIT_CAM_DIST: float = 17.5
+const SOLO_CAM_DIST: float = 19.5
 const SOLO_MIN_DIST: float = 11.0
 const SOLO_MAX_DIST: float = 26.0
-const TARGET_HEIGHT_OFFSET: float = 0.85
+const TARGET_HEIGHT_OFFSET: float = 0.78
 
-const POS_DAMP_SPEED: float = 8.0
-const ZOOM_DAMP_SPEED: float = 5.0
+const POS_DAMP_SPEED: float = 9.0
+const ZOOM_DAMP_SPEED: float = 5.5
 const SPLIT_DAMP_SPEED: float = 7.5
 
 const PLAYER_ACCENTS: Array[Color] = [
@@ -138,9 +138,13 @@ func _create_viewport_pipeline(suffix: String, default_size: Vector2i, enable_au
 	var vp: SubViewport = SubViewport.new()
 	vp.name = "Viewport" + suffix
 	vp.size = default_size
+	vp.own_world_3d = false
 	vp.handle_input_locally = false
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if suffix == "A" else SubViewport.UPDATE_DISABLED
 	vp.msaa_3d = Viewport.MSAA_2X
+	vp.use_debanding = true
+	vp.positional_shadow_atlas_size = 2048
+	vp.positional_shadow_atlas_16_bits = true
 	if enable_audio:
 		vp.audio_listener_enable_3d = true
 	cont.add_child(vp)

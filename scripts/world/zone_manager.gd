@@ -7,8 +7,11 @@ extends Node
 signal secret_discovered(player_id: int, secret_id: String, secret_data: Dictionary)
 signal zone_reentered(zone_id: Terms.ZoneId)
 
+const INTERIOR_X_THRESHOLD: float = 160.0
+
 var day_night_cycle: DayNightCycle = null
 var subzone_regions: Array[Dictionary] = []
+var interior_regions: Array[Dictionary] = []
 var secret_markers: Array[Dictionary] = []
 
 # player_id (int) -> Vector3
@@ -53,6 +56,15 @@ func clear_subzone_regions() -> void:
 	subzone_regions.clear()
 
 
+func register_interior_regions(regions: Array[Dictionary]) -> void:
+	for region: Dictionary in regions:
+		interior_regions.append(region.duplicate(true))
+
+
+func clear_interior_regions() -> void:
+	interior_regions.clear()
+
+
 func register_secret_markers(markers: Array[Dictionary]) -> void:
 	for marker: Dictionary in markers:
 		var m_id: String = str(marker.get("id", ""))
@@ -71,6 +83,37 @@ func clear_secret_markers() -> void:
 
 
 func resolve_location(world_pos: Vector3) -> Dictionary:
+	# Isolated building interior pockets live at X >= INTERIOR_X_THRESHOLD and
+	# always resolve cleanly as safe MAIN_ZONE interiors (never Sunlit Meadow).
+	if world_pos.x >= INTERIOR_X_THRESHOLD:
+		var interior_subzone: Terms.SubzoneId = Terms.SubzoneId.SUNLIT_PLAZA
+		var interior_building_id: String = ""
+		var has_exterior: bool = false
+		var exterior_pos: Vector3 = Vector3.ZERO
+		for region: Dictionary in interior_regions:
+			var min_p: Vector3 = region.get("min_pos", Vector3.ZERO) as Vector3
+			var max_p: Vector3 = region.get("max_pos", Vector3.ZERO) as Vector3
+			if (
+				world_pos.x >= min_p.x and world_pos.x <= max_p.x
+				and world_pos.y >= min_p.y and world_pos.y <= max_p.y
+				and world_pos.z >= min_p.z and world_pos.z <= max_p.z
+			):
+				interior_subzone = int(region.get("subzone_id", int(Terms.SubzoneId.SUNLIT_PLAZA))) as Terms.SubzoneId
+				interior_building_id = str(region.get("building_id", ""))
+				if region.has("exterior_pos"):
+					has_exterior = true
+					exterior_pos = region.get("exterior_pos", Vector3.ZERO) as Vector3
+				break
+		var result: Dictionary = {
+			"zone_id": Terms.ZoneId.MAIN_ZONE,
+			"subzone_id": interior_subzone,
+			"is_interior": true,
+			"building_id": interior_building_id,
+		}
+		if has_exterior:
+			result["exterior_pos"] = exterior_pos
+		return result
+
 	# Main Zone occupies Z < 20.0; Sunlit Meadow occupies Z >= 20.0.
 	var zone_id: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE if world_pos.z < 20.0 else Terms.ZoneId.SUNLIT_MEADOW
 
@@ -150,7 +193,10 @@ func update_player_location(player_id: int, world_pos: Vector3) -> Dictionary:
 	var zone_id: Terms.ZoneId = resolved["zone_id"] as Terms.ZoneId
 	var subzone_id: Terms.SubzoneId = resolved["subzone_id"] as Terms.SubzoneId
 
-	player_positions[player_id] = world_pos
+	var map_pos: Vector3 = world_pos
+	if bool(resolved.get("is_interior", false)) and resolved.has("exterior_pos"):
+		map_pos = resolved["exterior_pos"] as Vector3
+	player_positions[player_id] = map_pos
 
 	var coop: Node = _get_autoload("CoopSession")
 	var bus: Node = _get_autoload("EventBus")
@@ -290,7 +336,7 @@ func _update_zone_occupancy_and_respawns() -> void:
 	var anyone_in_meadow: bool = false
 	for pid: Variant in player_positions.keys():
 		var pos: Vector3 = player_positions[pid] as Vector3
-		if pos.z >= 20.0:
+		if pos.x < INTERIOR_X_THRESHOLD and pos.z >= 20.0:
 			anyone_in_meadow = true
 			break
 
@@ -346,6 +392,8 @@ func fast_travel_to(player_id: int, point_id: String, move_whole_party: bool = f
 
 
 func get_mood_blend_for_position(world_pos: Vector3) -> float:
+	if world_pos.x >= INTERIOR_X_THRESHOLD:
+		return 0.0
 	if world_pos.z <= 16.0:
 		return 0.0
 	var meadow_entry: float = clampf((world_pos.z - 16.0) / 20.0, 0.0, 1.0) * 0.65

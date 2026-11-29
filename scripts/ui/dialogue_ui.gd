@@ -48,6 +48,7 @@ var _body_label: RichTextLabel
 var _progress_label: Label
 var _next_btn: Button
 var _skip_btn: Button
+var _prompt_bar: HBoxContainer
 
 var _vote_panel: PanelContainer
 var _vote_prompt_label: Label
@@ -66,6 +67,26 @@ func _ready() -> void:
 	_connect_settings()
 	_apply_settings()
 	visible = _is_open
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _is_open or not visible:
+		return
+	if event.is_action_pressed("skip_dialogue"):
+		skip_dialogue()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if not _vote_active:
+			close_dialogue()
+			dialogue_completed.emit()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_accept") and not _vote_active:
+		var focus_owner: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+		if focus_owner != _next_btn and focus_owner != _skip_btn:
+			advance_line()
+			get_viewport().set_input_as_handled()
 
 
 func _exit_tree() -> void:
@@ -170,6 +191,7 @@ func open_dialogue(
 	_apply_settings()
 	_refresh_text_display()
 	_refresh_vote_panel()
+	_grab_dialogue_focus()
 	dialogue_opened.emit(_speaker_name)
 	dialogue_line_changed.emit(0, _lines[0])
 
@@ -196,6 +218,19 @@ func open_story_vote(
 	_apply_settings()
 	_refresh_text_display()
 	_refresh_vote_panel()
+	_grab_dialogue_focus()
+
+
+func _grab_dialogue_focus() -> void:
+	if not is_inside_tree():
+		return
+	if _vote_active and _vote_panel != null and _vote_panel.visible:
+		ControllerUIHelper.grab_first_focus(_vote_panel)
+	elif _next_btn != null:
+		ControllerUIHelper.apply_focus_visuals(_skip_btn)
+		ControllerUIHelper.apply_focus_visuals(_next_btn)
+		_next_btn.grab_focus()
+		_next_btn.call_deferred("grab_focus")
 
 
 func advance_line() -> void:
@@ -538,6 +573,13 @@ func _build_ui() -> void:
 	actions_row.add_theme_constant_override("separation", 12)
 	dlg_vbox.add_child(actions_row)
 
+	_prompt_bar = ControllerUIHelper.build_prompt_bar([
+		{"action": "ui_accept", "label": "Continue"},
+		{"action": "skip_dialogue", "label": "Skip"},
+		{"action": "ui_cancel", "label": "Close"},
+	])
+	actions_row.add_child(_prompt_bar)
+
 	var action_spacer: Control = Control.new()
 	action_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions_row.add_child(action_spacer)
@@ -545,11 +587,13 @@ func _build_ui() -> void:
 	_skip_btn = Button.new()
 	_skip_btn.text = "Skip Dialogue"
 	_skip_btn.pressed.connect(skip_dialogue)
+	ControllerUIHelper.apply_focus_visuals(_skip_btn)
 	actions_row.add_child(_skip_btn)
 
 	_next_btn = Button.new()
 	_next_btn.text = "Continue"
 	_next_btn.pressed.connect(advance_line)
+	ControllerUIHelper.apply_focus_visuals(_next_btn)
 	actions_row.add_child(_next_btn)
 
 

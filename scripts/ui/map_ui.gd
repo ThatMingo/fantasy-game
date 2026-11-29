@@ -57,6 +57,7 @@ var _travel_list_box: VBoxContainer
 var _legend_label: Label
 var _travel_overlay: PanelContainer
 var _travel_overlay_label: Label
+var _prompt_bar: HBoxContainer
 
 
 class MapCanvas extends Control:
@@ -75,6 +76,18 @@ func _init() -> void:
 func _ready() -> void:
 	_build_ui()
 	visible = _is_open
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _is_open or not visible:
+		return
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("map"):
+		close_map()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_tab_prev") or event.is_action_pressed("ui_tab_next"):
+		switch_mode("world" if _mode == "zone" else "zone")
+		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -508,6 +521,29 @@ func _refresh_ui() -> void:
 	if _map_canvas != null:
 		_map_canvas.queue_redraw()
 
+	_apply_controller_focus()
+
+
+func _apply_controller_focus() -> void:
+	if not _is_open or not is_inside_tree():
+		return
+	ControllerUIHelper.apply_focus_visuals_recursive(_main_panel)
+	var header_btns: Array[Control] = []
+	for b: Button in [_mode_zone_btn, _mode_world_btn, _close_btn]:
+		if b != null:
+			header_btns.append(b)
+	ControllerUIHelper.wire_focus_chain(header_btns, ControllerUIHelper.should_wrap_focus(), false)
+	if _mode == "fast_travel" and _travel_list_box != null:
+		var travel_focus: Control = ControllerUIHelper.grab_first_focus(_travel_list_box)
+		if travel_focus != null:
+			return
+	if _mode == "world" and _mode_world_btn != null:
+		_mode_world_btn.grab_focus()
+		_mode_world_btn.call_deferred("grab_focus")
+	elif _mode_zone_btn != null:
+		_mode_zone_btn.grab_focus()
+		_mode_zone_btn.call_deferred("grab_focus")
+
 
 func _draw_map_canvas(canvas: Control) -> void:
 	var rect: Rect2 = Rect2(Vector2.ZERO, canvas.size)
@@ -698,6 +734,14 @@ func _build_ui() -> void:
 	_travel_list_box = VBoxContainer.new()
 	_travel_list_box.add_theme_constant_override("separation", 6)
 	_sidebar_box.add_child(_travel_list_box)
+
+	_prompt_bar = ControllerUIHelper.build_prompt_bar([
+		{"action": "ui_nav", "label": "Navigate"},
+		{"action": "ui_accept", "label": "Select / Travel"},
+		{"action": "ui_tabs", "label": "Zone / World"},
+		{"action": "ui_cancel", "label": "Close"},
+	])
+	vbox.add_child(_prompt_bar)
 
 	# Caravan Travel Transition Overlay
 	_travel_overlay = PanelContainer.new()

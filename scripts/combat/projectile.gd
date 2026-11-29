@@ -196,7 +196,8 @@ func _on_area_entered(area: Area3D) -> void:
 	var target_actor: Node3D = hurtbox.get_owner_actor()
 	if target_actor == null or not is_instance_valid(target_actor) or target_actor.is_queued_for_deletion():
 		return
-	if owner_actor != null and target_actor == owner_actor:
+	var valid_owner: Node3D = owner_actor if (owner_actor != null and is_instance_valid(owner_actor) and not owner_actor.is_queued_for_deletion()) else null
+	if valid_owner != null and target_actor == valid_owner:
 		return
 
 	var target_team: Terms.Team = CombatResolver.get_actor_team(target_actor)
@@ -213,7 +214,7 @@ func _on_area_entered(area: Area3D) -> void:
 	if packet.knockback == Vector3.ZERO and velocity.length_squared() > 0.01:
 		packet.knockback = velocity.normalized() * 4.5
 
-	var result: CombatTypes.DamageResult = hurtbox.receive_hit(packet, attacker_stats, owner_actor)
+	var result: CombatTypes.DamageResult = hurtbox.receive_hit(packet, attacker_stats, valid_owner)
 	_spawn_impact_vfx(pos, result.was_crit)
 
 	if pierce_count > 0:
@@ -225,7 +226,8 @@ func _on_area_entered(area: Area3D) -> void:
 func _on_body_entered(body: Node) -> void:
 	if _finished:
 		return
-	if owner_actor != null and body == owner_actor:
+	var valid_owner: Node3D = owner_actor if (owner_actor != null and is_instance_valid(owner_actor) and not owner_actor.is_queued_for_deletion()) else null
+	if valid_owner != null and body == valid_owner:
 		return
 	var pos: Vector3 = global_position if is_inside_tree() else position
 	_spawn_impact_vfx(pos, false)
@@ -246,5 +248,6 @@ func _finish_and_free() -> void:
 	if _finished:
 		return
 	_finished = true
-	monitoring = false
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
 	queue_free()

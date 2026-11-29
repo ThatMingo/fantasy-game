@@ -185,6 +185,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			close_settings()
 		get_viewport().set_input_as_handled()
+		return
+	if not is_reset_dialog_open():
+		if event.is_action_pressed("ui_tab_prev"):
+			var idx: int = TAB_NAMES.find(_active_tab)
+			var count: int = TAB_NAMES.size()
+			var prev_idx: int = (idx - 1 + count) % count if SettingsManager.menu_wraparound else maxi(0, idx - 1)
+			select_tab(TAB_NAMES[prev_idx])
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("ui_tab_next"):
+			var idx: int = TAB_NAMES.find(_active_tab)
+			var count: int = TAB_NAMES.size()
+			var next_idx: int = (idx + 1) % count if SettingsManager.menu_wraparound else mini(count - 1, idx + 1)
+			select_tab(TAB_NAMES[next_idx])
+			get_viewport().set_input_as_handled()
 
 
 func open_settings(initial_tab: String = "Graphics") -> void:
@@ -233,6 +247,30 @@ func select_tab(tab_name: String) -> void:
 	if _active_tab == "Gameplay":
 		_refresh_difficulty_lock()
 		_update_damage_preview()
+	_apply_controller_focus()
+
+
+func _apply_controller_focus() -> void:
+	if not visible or not is_inside_tree():
+		return
+	var tab_btn_list: Array[Button] = []
+	for t_name: String in TAB_NAMES:
+		var btn: Button = _tab_buttons.get(t_name) as Button
+		if btn != null:
+			tab_btn_list.append(btn)
+	_apply_menu_wraparound(tab_btn_list)
+	var page: Control = _tab_pages.get(_active_tab) as Control
+	if page != null:
+		ControllerUIHelper.apply_focus_visuals_recursive(page)
+		var focusables: Array[Control] = ControllerUIHelper.find_focusables(page)
+		ControllerUIHelper.wire_focus_chain(focusables, SettingsManager.menu_wraparound, true)
+		var first_ctrl: Control = ControllerUIHelper.grab_first_focus(page)
+		if first_ctrl != null:
+			return
+	var active_tab_btn: Button = _tab_buttons.get(_active_tab) as Button
+	if active_tab_btn != null:
+		active_tab_btn.grab_focus()
+		active_tab_btn.call_deferred("grab_focus")
 
 
 func is_difficulty_locked() -> bool:
@@ -253,6 +291,11 @@ func request_reset_category(category: String) -> void:
 	)
 	_confirm_overlay.visible = true
 	reset_requested.emit(category)
+	if is_inside_tree() and _confirm_no_btn != null:
+		ControllerUIHelper.apply_focus_visuals(_confirm_yes_btn)
+		ControllerUIHelper.apply_focus_visuals(_confirm_no_btn)
+		_confirm_no_btn.grab_focus()
+		_confirm_no_btn.call_deferred("grab_focus")
 
 
 func confirm_reset() -> void:
@@ -396,6 +439,7 @@ func _ensure_ui() -> void:
 		scroll.name = "Scroll_" + t_name
 		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		scroll.follow_focus = true
 		scroll.visible = (t_name == _active_tab)
 		content_holder.add_child(scroll)
 
@@ -435,6 +479,14 @@ func _ensure_ui() -> void:
 	_reset_all_btn.text = "Reset All Settings"
 	_reset_all_btn.pressed.connect(func() -> void: request_reset_category("All"))
 	footer.add_child(_reset_all_btn)
+
+	var prompt_bar: HBoxContainer = ControllerUIHelper.build_prompt_bar([
+		{"action": "ui_nav", "label": "Navigate"},
+		{"action": "ui_accept", "label": "Change / Toggle"},
+		{"action": "ui_tabs", "label": "Switch Tab"},
+		{"action": "ui_cancel", "label": "Save & Close"},
+	])
+	root_vbox.add_child(prompt_bar)
 
 	_build_confirm_dialog()
 
