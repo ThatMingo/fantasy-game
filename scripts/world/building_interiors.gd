@@ -521,7 +521,7 @@ static func _build_adventurers_guild(parent: Node3D, origin: Vector3, ctx: Dicti
 		"type": "guild_board",
 		"position": board_pos + Vector3(0.0, 0.0, 1.15),
 		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
-		"metadata": {"label": "Adventurers' Guild Contract Board", "guild_id": Terms.GuildId.ADVENTURERS_GUILD},
+		"metadata": {"label": "Adventurers' Guild Contract Board", "guild_id": Terms.GuildId.ADVENTURERS_GUILD, "guild": "adventurers"},
 	})
 
 	# Trophy Table in center-north + Guildmaster Desk
@@ -593,7 +593,7 @@ static func _build_merchants_guild(parent: Node3D, origin: Vector3, ctx: Diction
 		"type": "guild_board",
 		"position": board_pos + Vector3(0.0, 0.0, 1.15),
 		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
-		"metadata": {"label": "Merchants' Guild Contract Board", "guild_id": Terms.GuildId.MERCHANTS_GUILD},
+		"metadata": {"label": "Merchants' Guild Contract Board", "guild_id": Terms.GuildId.MERCHANTS_GUILD, "guild": "merchants"},
 	})
 
 	# Ledger desks, books, trade crates, coin chest
@@ -662,7 +662,7 @@ static func _build_tradesfolk_guild(parent: Node3D, origin: Vector3, ctx: Dictio
 		"type": "guild_board",
 		"position": board_pos + Vector3(0.0, 0.0, 1.15),
 		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
-		"metadata": {"label": "Tradesfolk Guild Contract Board", "guild_id": Terms.GuildId.TRADESFOLK_GUILD},
+		"metadata": {"label": "Tradesfolk Guild Contract Board", "guild_id": Terms.GuildId.TRADESFOLK_GUILD, "guild": "tradesfolk"},
 	})
 
 	# Blueprints table & artisan displays
@@ -856,11 +856,13 @@ static func render_placed_furniture(
 		return
 
 	for child: Node in anchor.get_children():
+		anchor.remove_child(child)
 		child.queue_free()
 
-	# Apply optional wall/floor style tints
+	# Apply optional wall/floor/lighting style customizations
 	var wall_style: String = str(customization.get("wall_style", ""))
 	var floor_style: String = str(customization.get("floor_style", ""))
+	var lighting_style: String = str(customization.get("lighting_style", ""))
 	var wall_tint: Color = _wall_style_color(wall_style)
 	var floor_tint: Color = _floor_style_color(floor_style)
 	if wall_tint != Color.TRANSPARENT:
@@ -875,21 +877,30 @@ static func render_placed_furniture(
 				var mi: MeshInstance3D = mi_v as MeshInstance3D
 				var mat: StandardMaterial3D = MeshFactory.make_wood_material(floor_tint)
 				mi.material_override = mat
+	if not lighting_style.is_empty():
+		var light_cfg: Dictionary = _lighting_style_config(lighting_style)
+		var l_col: Color = light_cfg.get("color", Color(1.0, 0.88, 0.70)) as Color
+		var l_energy: float = float(light_cfg.get("energy", 1.6))
+		for l_v: Variant in starting_home_data.get("interior_lights", []):
+			if l_v is OmniLight3D:
+				var l: OmniLight3D = l_v as OmniLight3D
+				l.light_color = l_col
+				l.light_energy = l_energy
 
-	# Render placed items in a neat grid inside the cozy open floor area
+	# Render placed items in the open customizable center floor (clear of bed/chest/stairs/doorway)
 	var slot_offsets: Array[Vector3] = [
-		Vector3(-2.0, 0.0, -0.5),
-		Vector3(0.0, 0.0, -0.8),
-		Vector3(1.8, 0.0, -0.6),
-		Vector3(-2.1, 0.0, 1.3),
-		Vector3(0.0, 0.0, 1.4),
-		Vector3(1.8, 0.0, 1.3),
-		Vector3(-1.0, 0.0, -2.0),
-		Vector3(1.0, 0.0, -2.0),
-		Vector3(-3.0, 0.0, 0.4),
-		Vector3(2.4, 0.0, -1.6),
-		Vector3(-1.1, 0.0, 2.2),
-		Vector3(1.1, 0.0, 2.2),
+		Vector3(-1.8, 0.0, 0.2),
+		Vector3(0.2, 0.0, -0.4),
+		Vector3(-0.6, 0.0, 1.3),
+		Vector3(1.1, 0.0, -1.6),
+		Vector3(-1.9, 0.0, 1.5),
+		Vector3(1.1, 0.0, 1.4),
+		Vector3(-0.6, 0.0, -1.8),
+		Vector3(0.2, 0.0, -2.1),
+		Vector3(-2.3, 0.0, -0.9),
+		Vector3(1.3, 0.0, 0.2),
+		Vector3(-1.1, 0.0, 0.5),
+		Vector3(0.3, 0.0, 1.6),
 	]
 
 	for idx: int in range(placed_items.size()):
@@ -897,8 +908,14 @@ static func render_placed_furniture(
 		if not (entry_v is Dictionary):
 			continue
 		var entry: Dictionary = entry_v as Dictionary
-		var item_id: String = str(entry.get("item_id", entry.get("id", "")))
+		var item_id: String = str(entry.get("furnishing_id", entry.get("item_id", entry.get("id", ""))))
 		var local_pos: Vector3 = slot_offsets[idx % slot_offsets.size()]
+		var raw_pos: Variant = entry.get("position", null)
+		if raw_pos is Dictionary:
+			var px: float = float((raw_pos as Dictionary).get("x", 0.0))
+			var py: float = float((raw_pos as Dictionary).get("y", 0.0))
+			if absf(px) > 0.05 or absf(py) > 0.05:
+				local_pos = Vector3(clampf(px, -2.4, 1.5), 0.0, clampf(py, -2.1, 1.7))
 		var rot_deg: float = float(entry.get("rotation_deg", 0.0))
 		_spawn_housing_furnishing_prop(anchor, item_id, local_pos, rot_deg)
 
@@ -942,13 +959,13 @@ static func _wall_style_color(style: String) -> Color:
 		"warm_plaster":
 			return Color(0.93, 0.86, 0.75)
 		"stone_hearth":
-			return Color(0.74, 0.68, 0.62)
+			return Color(0.72, 0.65, 0.59)
 		"oak_paneling":
-			return Color(0.68, 0.50, 0.34)
+			return Color(0.66, 0.47, 0.30)
 		"sunlit_stucco":
-			return Color(0.96, 0.88, 0.70)
+			return Color(0.98, 0.88, 0.64)
 		"sage_wainscot":
-			return Color(0.74, 0.84, 0.74)
+			return Color(0.70, 0.84, 0.72)
 	return Color.TRANSPARENT
 
 
@@ -957,14 +974,27 @@ static func _floor_style_color(style: String) -> Color:
 		"pine_planks":
 			return Color(0.76, 0.56, 0.36)
 		"herringbone_oak":
-			return Color(0.58, 0.38, 0.22)
+			return Color(0.56, 0.36, 0.20)
 		"canal_slate":
-			return Color(0.46, 0.50, 0.56)
+			return Color(0.42, 0.48, 0.56)
 		"terracotta_tile":
-			return Color(0.78, 0.44, 0.30)
+			return Color(0.80, 0.42, 0.28)
 		"moss_flagstone":
-			return Color(0.54, 0.60, 0.48)
+			return Color(0.50, 0.62, 0.44)
 	return Color.TRANSPARENT
+
+
+static func _lighting_style_config(style: String) -> Dictionary:
+	match style:
+		"hearth_amber":
+			return {"color": Color(1.0, 0.84, 0.58), "energy": 1.65}
+		"sunlit_daylight":
+			return {"color": Color(1.0, 0.96, 0.88), "energy": 1.85}
+		"lantern_warmth":
+			return {"color": Color(1.0, 0.76, 0.42), "energy": 1.55}
+		"twilight_soft":
+			return {"color": Color(0.86, 0.78, 0.98), "energy": 1.45}
+	return {"color": Color(1.0, 0.88, 0.70), "energy": 1.60}
 
 
 # ---------------------------------------------------------------------------

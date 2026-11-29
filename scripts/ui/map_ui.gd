@@ -489,6 +489,7 @@ func _refresh_ui() -> void:
 
 	if _travel_list_box != null:
 		for c: Node in _travel_list_box.get_children():
+			_travel_list_box.remove_child(c)
 			c.queue_free()
 		var hdr: Label = Label.new()
 		hdr.text = "Discovered Caravan Wagons:" if _mode == "fast_travel" else "Discovered Fast Travel Points:"
@@ -539,10 +540,16 @@ func _apply_controller_focus() -> void:
 			return
 	if _mode == "world" and _mode_world_btn != null:
 		_mode_world_btn.grab_focus()
-		_mode_world_btn.call_deferred("grab_focus")
+		(func() -> void:
+			if is_instance_valid(_mode_world_btn) and _mode_world_btn.is_inside_tree() and _mode_world_btn.is_visible_in_tree():
+				_mode_world_btn.grab_focus()
+		).call_deferred()
 	elif _mode_zone_btn != null:
 		_mode_zone_btn.grab_focus()
-		_mode_zone_btn.call_deferred("grab_focus")
+		(func() -> void:
+			if is_instance_valid(_mode_zone_btn) and _mode_zone_btn.is_inside_tree() and _mode_zone_btn.is_visible_in_tree():
+				_mode_zone_btn.grab_focus()
+		).call_deferred()
 
 
 func _draw_map_canvas(canvas: Control) -> void:

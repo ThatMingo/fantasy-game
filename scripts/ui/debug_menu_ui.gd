@@ -6,6 +6,8 @@ extends CanvasLayer
 
 signal ui_closed()
 signal open_character_creation_requested()
+signal trigger_story_vote_requested()
+signal open_fast_travel_map_requested()
 signal teleport_requested(world_pos: Vector3)
 signal interior_teleport_requested(building_id: String)
 signal exit_interior_requested()
@@ -513,6 +515,38 @@ func _build_unlocks_tab() -> void:
 		spawn_enemy_requested.emit("bandit_ferret", false)
 		spawn_enemy_requested.emit("bramble_slime", false)
 		_set_status("Spawned 2 combat enemies right in front of P1.")
+	)
+
+	var wb_grid: GridContainer = _add_section("Wave B Quick Actions")
+	_add_action_button(wb_grid, "Trigger Story Group Vote", func() -> void:
+		close_debug()
+		trigger_story_vote_requested.emit()
+	)
+	_add_action_button(wb_grid, "Open Fast Travel Map", func() -> void:
+		close_debug()
+		open_fast_travel_map_requested.emit()
+	)
+	_add_action_button(wb_grid, "Grant Furniture & 2000g", func() -> void:
+		var starter_ids: Array[String] = ["oak_reading_chair", "hearth_woven_rug", "lantern_stand"]
+		for p: CoopSession.PlayerProfile in _get_local_profiles():
+			housing_system.ensure_starting_home(p)
+			p.gold += 2000
+			for fid: String in starter_ids:
+				var fdef: Dictionary = housing_system.get_furnishing_def(fid)
+				if not fdef.is_empty():
+					inventory_manager.add_item_dict(p, {
+						"type": "furnishing",
+						"uid": "debug_furn_%d_%s_%d" % [p.player_id, fid, Time.get_ticks_usec()],
+						"furnishing_id": fid,
+						"template_id": fid,
+						"display_name": str(fdef.get("display_name", fid)),
+						"name": str(fdef.get("display_name", fid)),
+						"placement_area": str(fdef.get("placement_area", "indoor")),
+						"matching_set": str(fdef.get("matching_set", "")),
+						"is_interactive": bool(fdef.get("is_interactive", false)),
+						"gold_value": int(fdef.get("price", 20)),
+					})
+		_set_status("Granted +2000 Gold & starter furniture (Oak Reading Chair, Hearth Woven Rug, Lantern Stand).")
 	)
 
 

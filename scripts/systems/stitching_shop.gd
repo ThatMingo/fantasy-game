@@ -5,6 +5,9 @@ extends RefCounted
 ## Gold and destroying the source physical item, and applies cataloged
 ## appearances to compatible gear for Gold without altering stats.
 
+signal appearance_cataloged(player_id: int, appearance_id: String, entry: Dictionary)
+signal appearance_applied(player_id: int, target_item_uid: String, appearance_id: String)
+
 const BASE_CATALOG_COST: int = 15
 const BASE_APPLY_COST: int = 12
 
@@ -99,6 +102,11 @@ func catalog_appearance(
 		"is_cosmetic_only": removed.is_cosmetic_only,
 	}
 	coop.call("unlock_stitching_appearance", app_id, entry)
+	var pid: int = int(profile.get("player_id"))
+	appearance_cataloged.emit(pid, app_id, entry.duplicate(true))
+	var eb: Node = _autoload("EventBus")
+	if eb != null:
+		eb.emit_signal("sfx_requested", "ui_confirm", Vector3.ZERO)
 
 	return {
 		"success": true,
@@ -161,8 +169,14 @@ func apply_appearance(
 
 	if is_equipped:
 		(profile.get("equipped_gear") as Dictionary)[InventoryManager.slot_to_key(target_item.slot)] = target_item.to_dict()
+		_inv_mgr.equipment_changed.emit(int(profile.get("player_id")), int(target_item.slot), target_item.to_dict())
 	else:
 		_inv_mgr.replace_inventory_item(profile, target_item)
+
+	appearance_applied.emit(int(profile.get("player_id")), target_item.uid, appearance_id)
+	var eb: Node = _autoload("EventBus")
+	if eb != null:
+		eb.emit_signal("sfx_requested", "ui_confirm", Vector3.ZERO)
 
 	return {
 		"success": true,

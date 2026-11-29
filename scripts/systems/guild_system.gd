@@ -228,11 +228,16 @@ func join_guild(profile: RefCounted, guild_id: Terms.GuildId) -> Dictionary:
 	if gid_int in memberships:
 		return {"success": true, "already_member": true, "guild_id": gid_int}
 	memberships.append(gid_int)
+	var gname: String = Terms.guild_name(guild_id)
+	var eb: Node = _autoload("EventBus")
+	if eb != null:
+		eb.emit_signal("sfx_requested", "ui_confirm", Vector3.ZERO)
+		eb.emit_signal("notification_banner", "Joined " + gname, "Guild contracts and notices are now open.", Color(0.55, 0.86, 0.62))
 	return {
 		"success": true,
 		"already_member": false,
 		"guild_id": gid_int,
-		"guild_name": Terms.guild_name(guild_id),
+		"guild_name": gname,
 	}
 
 
@@ -415,6 +420,13 @@ func turn_in_contract(
 	var eb: Node = _autoload("EventBus")
 	if eb != null:
 		eb.emit_signal("quest_updated", contract_id, "completed", target, target)
+		eb.emit_signal("sfx_requested", "chest", Vector3.ZERO)
+		eb.emit_signal(
+			"notification_banner",
+			"Contract Completed: " + str(cdef.get("title", contract_id)),
+			"+%d Gold, +%d XP" % [gold_reward, xp_reward],
+			Color(0.96, 0.82, 0.36)
+		)
 
 	return {
 		"success": true,
@@ -426,3 +438,25 @@ func turn_in_contract(
 		"materials_gained": mat_rewards.duplicate(true),
 		"completions_count": total_completions,
 	}
+
+
+func on_enemy_defeated(
+	profile: RefCounted,
+	is_boss: bool = false,
+	zone_id: Terms.ZoneId = Terms.ZoneId.SUNLIT_MEADOW
+) -> void:
+	if profile == null:
+		return
+	var active: Dictionary = profile.get("active_quests") as Dictionary
+	if active.has("adv_meadow_patrol") and zone_id == Terms.ZoneId.SUNLIT_MEADOW:
+		advance_contract_progress(profile, "adv_meadow_patrol", 1)
+	if is_boss and active.has("adv_briar_warden_hunt") and zone_id == Terms.ZoneId.SUNLIT_MEADOW:
+		advance_contract_progress(profile, "adv_briar_warden_hunt", 1)
+
+
+func on_subzone_entered(profile: RefCounted, subzone_id: Terms.SubzoneId) -> void:
+	if profile == null:
+		return
+	var active: Dictionary = profile.get("active_quests") as Dictionary
+	if subzone_id == Terms.SubzoneId.CARAVAN_CAMP and active.has("merch_caravan_tally"):
+		advance_contract_progress(profile, "merch_caravan_tally", 1)

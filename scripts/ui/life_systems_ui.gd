@@ -164,7 +164,7 @@ func open_ui(
 	profile: RefCounted = null,
 	initial_tab: int = TabIndex.CRAFTING,
 	current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE,
-	initial_workshop: String = ""
+	initial_subselect: String = ""
 ) -> void:
 	_active_profile = profile
 	if _active_profile == null:
@@ -177,14 +177,30 @@ func open_ui(
 		housing_system.ensure_starting_home(_active_profile)
 	_current_tab = clampi(initial_tab, TabIndex.CRAFTING, TabIndex.TRAINING_STATS)
 	_current_zone = current_zone
-	if initial_workshop in CraftingSystem.WORKSHOPS:
-		_selected_workshop = initial_workshop
+	if initial_subselect in CraftingSystem.WORKSHOPS:
+		_selected_workshop = initial_subselect
+	elif _current_tab == TabIndex.GUILD_CONTRACTS:
+		var lower_sub: String = initial_subselect.to_lower()
+		if lower_sub == "adventurers" or lower_sub == str(int(Terms.GuildId.ADVENTURERS_GUILD)):
+			_selected_guild_filter = Terms.GuildId.ADVENTURERS_GUILD
+		elif lower_sub == "merchants" or lower_sub == str(int(Terms.GuildId.MERCHANTS_GUILD)):
+			_selected_guild_filter = Terms.GuildId.MERCHANTS_GUILD
+		elif lower_sub == "tradesfolk" or lower_sub == str(int(Terms.GuildId.TRADESFOLK_GUILD)):
+			_selected_guild_filter = Terms.GuildId.TRADESFOLK_GUILD
+		elif lower_sub == "all" or lower_sub == "none" or lower_sub == str(int(Terms.GuildId.NONE)):
+			_selected_guild_filter = Terms.GuildId.NONE
 	_status_message = ""
 	_preserve_focus_on_refresh = false
 	_last_focus_idx = 0
 	_is_open = true
 	visible = true
 	if is_node_ready():
+		refresh_ui()
+
+
+func select_guild_filter(guild_id: Terms.GuildId) -> void:
+	_selected_guild_filter = guild_id
+	if is_node_ready() and _is_open:
 		refresh_ui()
 
 
@@ -512,7 +528,7 @@ func _build_stitching_tab() -> void:
 			var res: Dictionary = stitching_shop.catalog_appearance(_active_profile, item.uid, _current_zone)
 			_status_message = "Cataloged %s!" % str(res.get("appearance_id", "")) if bool(res.get("success", false)) else str(res.get("reason", "failed"))
 			action_performed.emit("catalog_appearance", res)
-			refresh_ui()
+			_refresh_preserving_focus()
 		)
 		row.add_child(cat_btn)
 
@@ -530,7 +546,7 @@ func _build_stitching_tab() -> void:
 				var res: Dictionary = stitching_shop.apply_appearance(_active_profile, item.uid, app_id, _current_zone)
 				_status_message = "Applied %s!" % app_id if bool(res.get("success", false)) else str(res.get("reason", "failed"))
 				action_performed.emit("apply_appearance", res)
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(apply_btn)
 
@@ -568,7 +584,7 @@ func _build_housing_tab() -> void:
 			var res: Dictionary = housing_system.preview_home(_active_profile, pid, _current_zone)
 			_status_message = "Previewing %s (Limit %d)." % [str(res.get("display_name", pid)), int(res.get("placement_limit", 12))]
 			action_performed.emit("preview_home", res)
-			refresh_ui()
+			_refresh_preserving_focus()
 		)
 		row.add_child(preview_btn)
 
@@ -582,7 +598,7 @@ func _build_housing_tab() -> void:
 				if bool(res.get("success", false)):
 					_selected_plot_id = pid
 				action_performed.emit("buy_home", res)
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(buy_btn)
 		else:
@@ -591,7 +607,7 @@ func _build_housing_tab() -> void:
 			select_btn.focus_mode = Control.FOCUS_ALL
 			select_btn.pressed.connect(func() -> void:
 				_selected_plot_id = pid
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(select_btn)
 
@@ -605,7 +621,7 @@ func _build_housing_tab() -> void:
 					if bool(res.get("success", false)) and _selected_plot_id == pid:
 						_selected_plot_id = HousingSystem.STARTING_HOME_ID
 					action_performed.emit("sell_home", res)
-					refresh_ui()
+					_refresh_preserving_focus()
 				)
 				row.add_child(sell_btn)
 
@@ -636,7 +652,7 @@ func _build_housing_tab() -> void:
 		var res: Dictionary = housing_system.set_wall_style(_active_profile, _selected_plot_id, next_style)
 		_status_message = "Wall style set to %s (0 placement slots used)." % next_style
 		action_performed.emit("set_wall_style", res)
-		refresh_ui()
+		_refresh_preserving_focus()
 	)
 	style_row.add_child(wall_btn)
 
@@ -649,7 +665,7 @@ func _build_housing_tab() -> void:
 		var res: Dictionary = housing_system.set_floor_style(_active_profile, _selected_plot_id, next_style)
 		_status_message = "Floor style set to %s (0 placement slots used)." % next_style
 		action_performed.emit("set_floor_style", res)
-		refresh_ui()
+		_refresh_preserving_focus()
 	)
 	style_row.add_child(floor_btn)
 
@@ -662,14 +678,104 @@ func _build_housing_tab() -> void:
 		var res: Dictionary = housing_system.set_lighting_style(_active_profile, _selected_plot_id, next_style)
 		_status_message = "Lighting set to %s (0 placement slots used)." % next_style
 		action_performed.emit("set_lighting_style", res)
-		refresh_ui()
+		_refresh_preserving_focus()
 	)
 	style_row.add_child(light_btn)
+
+	# Placed furniture list (Remove back to Bag)
+	_add_section_header("Placed Furniture (%d / %d)" % [placed_list.size(), limit])
+	if placed_list.is_empty():
+		_add_muted_label("No furniture placed yet. Place an item below to see it live inside your home!")
+	for p_item_val: Variant in placed_list:
+		if not (p_item_val is Dictionary):
+			continue
+		var p_item: Dictionary = p_item_val as Dictionary
+		var p_uid: String = str(p_item.get("placed_uid", ""))
+		var p_name: String = str(p_item.get("display_name", p_item.get("furnishing_id", "Furniture")))
+		var p_card: PanelContainer = _make_card()
+		_content_box.add_child(p_card)
+		var p_row: HBoxContainer = HBoxContainer.new()
+		p_card.add_child(p_row)
+		var p_lbl: Label = Label.new()
+		p_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p_lbl.text = "%s [%s]" % [p_name, str(p_item.get("area", "indoor")).capitalize()]
+		p_lbl.add_theme_color_override("font_color", COLOR_CREAM)
+		p_row.add_child(p_lbl)
+		var rem_btn: Button = Button.new()
+		rem_btn.text = "Remove"
+		rem_btn.focus_mode = Control.FOCUS_ALL
+		rem_btn.pressed.connect(func() -> void:
+			var res: Dictionary = housing_system.remove_furnishing(_active_profile, _selected_plot_id, p_uid, _active_profile)
+			_status_message = "Removed %s." % p_name if bool(res.get("success", false)) else str(res.get("reason", "failed"))
+			action_performed.emit("remove_furnishing", res)
+			_refresh_preserving_focus()
+		)
+		p_row.add_child(rem_btn)
+
+	# Furniture Catalog & Bag Placement
+	_add_section_header("Place Furniture (Buy or Place from Bag)")
+	var bag_furn_counts: Dictionary = {}
+	var raw_inv: Array = _active_profile.get("inventory") as Array
+	for inv_entry: Variant in raw_inv:
+		if inv_entry is Dictionary:
+			var d: Dictionary = inv_entry as Dictionary
+			if str(d.get("type", "")) == "furnishing":
+				var fid_key: String = str(d.get("furnishing_id", d.get("template_id", "")))
+				bag_furn_counts[fid_key] = int(bag_furn_counts.get(fid_key, 0)) + 1
+
+	var has_garden: bool = bool(housing_system.get_plot_def(_selected_plot_id).get("has_garden", false))
+	for furn: Dictionary in housing_system.get_furnishing_catalog():
+		var f_id: String = str(furn.get("id", ""))
+		var f_name: String = str(furn.get("display_name", f_id))
+		var f_price: int = int(furn.get("price", 20))
+		var p_area_pref: String = str(furn.get("placement_area", "indoor"))
+		var target_area: String = "outdoor" if p_area_pref == "outdoor" else "indoor"
+		var area_allowed: bool = (target_area == "indoor") or has_garden
+		var in_bag: int = int(bag_furn_counts.get(f_id, 0))
+		var f_card: PanelContainer = _make_card()
+		_content_box.add_child(f_card)
+		var f_row: HBoxContainer = HBoxContainer.new()
+		f_row.add_theme_constant_override("separation", 8)
+		f_card.add_child(f_row)
+		var f_lbl: Label = Label.new()
+		f_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		f_lbl.text = "%s [%s | %dg]%s" % [
+			f_name,
+			str(furn.get("category", "furniture")).capitalize(),
+			f_price,
+			(" · In Bag: %d" % in_bag) if in_bag > 0 else "",
+		]
+		f_lbl.add_theme_color_override("font_color", COLOR_GOOD if in_bag > 0 else COLOR_CREAM)
+		f_row.add_child(f_lbl)
+
+		if in_bag > 0:
+			var place_btn: Button = Button.new()
+			place_btn.text = "Place from Bag" if area_allowed else "Needs Garden Plot"
+			place_btn.disabled = not area_allowed
+			place_btn.focus_mode = Control.FOCUS_ALL if area_allowed else Control.FOCUS_NONE
+			place_btn.pressed.connect(func() -> void:
+				var res: Dictionary = housing_system.place_furnishing(_active_profile, _selected_plot_id, f_id, target_area, Vector2.ZERO, _active_profile, true)
+				_status_message = "Placed %s! (%d/%d)" % [f_name, int(res.get("placed_count", 0)), limit] if bool(res.get("success", false)) else str(res.get("reason", "failed"))
+				action_performed.emit("place_furnishing", res)
+				_refresh_preserving_focus()
+			)
+			f_row.add_child(place_btn)
+		else:
+			var buy_furn_btn: Button = Button.new()
+			buy_furn_btn.text = "Buy (%dg)" % f_price
+			buy_furn_btn.focus_mode = Control.FOCUS_ALL
+			buy_furn_btn.pressed.connect(func() -> void:
+				var res: Dictionary = housing_system.buy_furnishing(_active_profile, f_id, _current_zone)
+				_status_message = "Bought %s! Press 'Place from Bag' to place it." % f_name if bool(res.get("success", false)) else str(res.get("reason", "failed"))
+				action_performed.emit("buy_furnishing", res)
+				_refresh_preserving_focus()
+			)
+			f_row.add_child(buy_furn_btn)
 
 	# Personal Storage section
 	var storage_res: Dictionary = housing_system.get_personal_storage(_active_profile, _active_profile, _selected_plot_id)
 	var storage_items: Array = storage_res.get("items", []) as Array
-	_add_section_header("Personal Storage Chest (%d items — Shared Across All Your Homes, Separate from Bank)" % storage_items.size())
+	_add_section_header("Personal Storage Chest (%d stored — Shared Across All Your Homes)" % storage_items.size())
 	for s_idx: int in range(storage_items.size()):
 		var s_item: Dictionary = storage_items[s_idx] as Dictionary
 		var s_row: HBoxContainer = HBoxContainer.new()
@@ -686,9 +792,40 @@ func _build_housing_tab() -> void:
 			var res: Dictionary = housing_system.withdraw_from_personal_storage(_active_profile, _active_profile, _selected_plot_id, s_idx)
 			_status_message = "Withdrew item from Personal Storage." if bool(res.get("success", false)) else str(res.get("reason", "failed"))
 			action_performed.emit("withdraw_personal_storage", res)
-			refresh_ui()
+			_refresh_preserving_focus()
 		)
 		s_row.add_child(take_btn)
+
+	_add_section_header("Deposit from Bag into Personal Storage")
+	var dep_count: int = 0
+	for inv_entry: Variant in raw_inv:
+		if not (inv_entry is Dictionary):
+			continue
+		var d: Dictionary = inv_entry as Dictionary
+		var d_uid: String = str(d.get("uid", ""))
+		if d_uid.is_empty():
+			continue
+		dep_count += 1
+		var d_name: String = str(d.get("display_name", d.get("name", d_uid)))
+		var d_row: HBoxContainer = HBoxContainer.new()
+		_content_box.add_child(d_row)
+		var d_lbl: Label = Label.new()
+		d_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		d_lbl.text = d_name
+		d_lbl.add_theme_color_override("font_color", COLOR_CREAM)
+		d_row.add_child(d_lbl)
+		var dep_btn: Button = Button.new()
+		dep_btn.text = "Deposit"
+		dep_btn.focus_mode = Control.FOCUS_ALL
+		dep_btn.pressed.connect(func() -> void:
+			var res: Dictionary = housing_system.deposit_to_personal_storage(_active_profile, _active_profile, _selected_plot_id, d_uid)
+			_status_message = "Deposited %s into Personal Storage." % d_name if bool(res.get("success", false)) else str(res.get("reason", "failed"))
+			action_performed.emit("deposit_personal_storage", res)
+			_refresh_preserving_focus()
+		)
+		d_row.add_child(dep_btn)
+	if dep_count == 0:
+		_add_muted_label("Bag is empty — no items available to deposit.")
 
 
 func _build_guild_tab() -> void:
@@ -713,11 +850,33 @@ func _build_guild_tab() -> void:
 			var res: Dictionary = guild_system.leave_guild(_active_profile, gid) if is_member else guild_system.join_guild(_active_profile, gid)
 			_status_message = "%s %s." % ["Left" if is_member else "Joined", Terms.guild_name(gid)]
 			action_performed.emit("toggle_guild_membership", res)
-			refresh_ui()
+			_refresh_preserving_focus()
 		)
 		row.add_child(btn)
 
 	_add_section_header("Repeatable Guild Contracts")
+	var filter_row: HBoxContainer = HBoxContainer.new()
+	filter_row.add_theme_constant_override("separation", 6)
+	_content_box.add_child(filter_row)
+	var filter_specs: Array[Array] = [
+		[Terms.GuildId.NONE, "All Guilds"],
+		[Terms.GuildId.ADVENTURERS_GUILD, "Adventurers"],
+		[Terms.GuildId.MERCHANTS_GUILD, "Merchants"],
+		[Terms.GuildId.TRADESFOLK_GUILD, "Tradesfolk"],
+	]
+	for fspec: Array in filter_specs:
+		var f_gid: Terms.GuildId = int(fspec[0]) as Terms.GuildId
+		var f_btn: Button = Button.new()
+		f_btn.text = str(fspec[1])
+		f_btn.toggle_mode = true
+		f_btn.button_pressed = (_selected_guild_filter == f_gid)
+		f_btn.focus_mode = Control.FOCUS_ALL
+		f_btn.pressed.connect(func() -> void:
+			_selected_guild_filter = f_gid
+			_refresh_preserving_focus()
+		)
+		filter_row.add_child(f_btn)
+
 	var contracts: Array[Dictionary] = guild_system.get_available_contracts(_selected_guild_filter, Terms.ZoneId.MAIN_ZONE)
 	for c: Dictionary in contracts:
 		var cid: String = str(c.get("id", ""))
@@ -748,7 +907,7 @@ func _build_guild_tab() -> void:
 				var res: Dictionary = guild_system.accept_contract(_active_profile, cid, _current_zone)
 				_status_message = "Accepted %s." % str(c.get("title", cid)) if bool(res.get("success", false)) else str(res.get("reason", "failed"))
 				action_performed.emit("accept_contract", res)
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			top_row.add_child(acc_btn)
 		else:
@@ -762,7 +921,7 @@ func _build_guild_tab() -> void:
 				var res: Dictionary = guild_system.turn_in_contract(_active_profile, cid, _current_zone)
 				_status_message = "Completed %s!" % str(c.get("title", cid)) if bool(res.get("success", false)) else str(res.get("reason", "failed"))
 				action_performed.emit("turn_in_contract", res)
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			top_row.add_child(turn_btn)
 
@@ -813,7 +972,7 @@ func _build_training_tab() -> void:
 	reset_btn.pressed.connect(func() -> void:
 		arena_training_system.reset_training_stats(pid)
 		_status_message = "Training telemetry reset."
-		refresh_ui()
+		_refresh_preserving_focus()
 	)
 	vbox.add_child(reset_btn)
 

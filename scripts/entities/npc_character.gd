@@ -110,6 +110,10 @@ func interact(player: PlayerCharacter) -> void:
 	if player == null or player.profile == null:
 		return
 	if visual != null:
+		var to_p: Vector3 = player.global_position - global_position
+		to_p.y = 0.0
+		if to_p.length_squared() > 0.04:
+			visual.rotation.y = atan2(-to_p.x, -to_p.z)
 		visual.play_interact_wave()
 
 	var line: String = ""

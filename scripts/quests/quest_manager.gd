@@ -19,6 +19,34 @@ var _quest_states: Dictionary = {} # quest_id -> {status, objectives:{id:{progre
 
 func _init() -> void:
 	_register_default_quests()
+	var cb: Callable = Callable(self, "_on_vote_system_resolved")
+	if not vote_system.vote_resolved.is_connected(cb):
+		vote_system.vote_resolved.connect(cb)
+
+
+func _on_vote_system_resolved(
+	resolved_vote_id: String,
+	_winning_index: int,
+	winning_option: Dictionary,
+	_round_number: int
+) -> void:
+	var choice_id: String = str(winning_option.get("id", ""))
+	if choice_id.is_empty():
+		return
+	for q_id: Variant in _quest_defs.keys():
+		var def: Dictionary = _quest_defs[q_id] as Dictionary
+		if not def.has("story_vote"):
+			continue
+		var sv: Dictionary = def["story_vote"] as Dictionary
+		if str(sv.get("vote_id", "")) != resolved_vote_id:
+			continue
+		var quest_id: String = str(q_id)
+		var state: Dictionary = _ensure_quest_state(quest_id)
+		if str(state.get("status", "")) == "completed" and not str(state.get("story_choice", "")).is_empty():
+			return
+		state["story_choice"] = choice_id
+		advance_objective(quest_id, "shrine_choice", 1, -1, vote_system.eligible_player_ids)
+		return
 
 
 func _get_autoload(node_name: String) -> Node:
@@ -288,10 +316,16 @@ func advance_objective(
 		state = _ensure_quest_state(quest_id)
 
 	var objs: Dictionary = state.get("objectives", {}) as Dictionary
-	if not objs.has(objective_id):
-		return {"updated": false}
+	var resolved_obj_id: String = objective_id
+	if not objs.has(resolved_obj_id):
+		if quest_id == "sq_lost_crate" and objective_id == "recover_crates" and objs.has("recover_crate"):
+			resolved_obj_id = "recover_crate"
+		elif quest_id == "sq_mossy_relic" and objective_id == "find_relic" and objs.has("retrieve_carving"):
+			resolved_obj_id = "retrieve_carving"
+		else:
+			return {"updated": false}
 
-	var obj: Dictionary = objs[objective_id] as Dictionary
+	var obj: Dictionary = objs[resolved_obj_id] as Dictionary
 	var prev: int = int(obj.get("progress", 0))
 	var targ: int = int(obj.get("target", 1))
 	var next_val: int = clampi(prev + amount, 0, targ)
@@ -308,7 +342,7 @@ func advance_objective(
 	var bus: Node = _get_autoload("EventBus")
 	if bus != null:
 		bus.emit_signal("quest_updated", quest_id, str(state.get("status", "active")), totals.x, totals.y)
-	quest_progressed.emit(quest_id, objective_id, next_val, targ)
+	quest_progressed.emit(quest_id, resolved_obj_id, next_val, targ)
 
 	var all_done: bool = _all_objectives_complete(state)
 	var comp_summary: Dictionary = {}
@@ -318,7 +352,7 @@ func advance_objective(
 	return {
 		"updated": true,
 		"quest_id": quest_id,
-		"objective_id": objective_id,
+		"objective_id": resolved_obj_id,
 		"progress": next_val,
 		"target": targ,
 		"completed": str(state.get("status", "")) == "completed",

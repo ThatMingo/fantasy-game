@@ -294,6 +294,10 @@ func _attach_ui_overlays() -> void:
 		debug_menu_ui.ui_closed.connect(_on_any_modal_closed)
 	if not debug_menu_ui.open_character_creation_requested.is_connected(_on_hud_open_new_character):
 		debug_menu_ui.open_character_creation_requested.connect(_on_hud_open_new_character)
+	if not debug_menu_ui.trigger_story_vote_requested.is_connected(_on_debug_trigger_story_vote):
+		debug_menu_ui.trigger_story_vote_requested.connect(_on_debug_trigger_story_vote)
+	if not debug_menu_ui.open_fast_travel_map_requested.is_connected(_on_debug_open_fast_travel_map):
+		debug_menu_ui.open_fast_travel_map_requested.connect(_on_debug_open_fast_travel_map)
 	if not debug_menu_ui.teleport_requested.is_connected(_on_debug_teleport_requested):
 		debug_menu_ui.teleport_requested.connect(_on_debug_teleport_requested)
 	if not debug_menu_ui.interior_teleport_requested.is_connected(_on_debug_interior_teleport_requested):
@@ -329,6 +333,8 @@ func _attach_ui_overlays() -> void:
 		inventory_shop_ui.item_action_performed.connect(_on_inventory_item_action)
 	if not dialogue_ui.dialogue_completed.is_connected(_on_any_modal_closed):
 		dialogue_ui.dialogue_completed.connect(_on_any_modal_closed)
+	if not dialogue_ui.story_vote_completed.is_connected(_on_story_vote_completed):
+		dialogue_ui.story_vote_completed.connect(_on_story_vote_completed)
 	if not map_ui.map_closed.is_connected(_on_map_ui_closed):
 		map_ui.map_closed.connect(_on_map_ui_closed)
 	if not life_systems_ui.ui_closed.is_connected(_on_any_modal_closed):
@@ -993,7 +999,10 @@ func _on_interactable_interacted(interactable: Node3D, player: PlayerCharacter) 
 				inventory_shop_ui.open_ui(prof, 2, "main_zone_merchant", cur_zone)
 		"guild_board":
 			if life_systems_ui != null:
-				life_systems_ui.open_ui(prof, 3, cur_zone)
+				var g_spec: Dictionary = interactable.get_meta("spec", {}) as Dictionary
+				var g_meta: Dictionary = g_spec.get("metadata", {}) as Dictionary
+				var g_filter: String = str(g_meta.get("guild", g_meta.get("guild_id", "")))
+				life_systems_ui.open_ui(prof, 3, cur_zone, g_filter)
 		"quest_object":
 			if quest_manager != null:
 				quest_manager.start_quest("sq_lost_crate")
@@ -1043,6 +1052,8 @@ func _on_fast_travel_requested(player: PlayerCharacter, _destination_point_id: S
 
 
 func _on_map_fast_travel_selected(_player_id: int, _point_id: String, target_position: Vector3) -> void:
+	if interior_manager != null and not interior_manager.get_current_building_id().is_empty():
+		interior_manager.exit_current_building(true)
 	_teleport_party_to(target_position)
 
 
@@ -1168,6 +1179,36 @@ func _on_ability_loadout_changed(_player_id: int, _ability_id: String, _slot: in
 func _on_life_system_action(_action_name: String, _result: Dictionary = {}) -> void:
 	if hud != null:
 		hud.refresh_hud()
+
+
+func _on_story_vote_completed(_vote_id: String, win_opt: Dictionary) -> void:
+	var opt_label: String = str(win_opt.get("label", "Decision Recorded"))
+	var opt_id: String = str(win_opt.get("id", ""))
+	if quest_manager != null:
+		var st: Dictionary = quest_manager.get_quest_state("msq_2_briar_overlook")
+		if not st.is_empty():
+			st["story_choice"] = opt_id
+			quest_manager.advance_objective("msq_2_briar_overlook", "shrine_choice", 1)
+	EventBus.notification_banner.emit("Group Decision", "Party chose: %s" % opt_label, Color(0.96, 0.78, 0.34))
+	if hud != null:
+		hud.refresh_hud()
+
+
+func _on_debug_trigger_story_vote() -> void:
+	if quest_manager == null or dialogue_ui == null:
+		return
+	var vote_state: Dictionary = quest_manager.start_story_choice_vote("msq_2_briar_overlook")
+	if not vote_state.is_empty():
+		dialogue_ui.open_story_vote(
+			quest_manager.vote_system,
+			"Overlook Shrine",
+			str(vote_state.get("prompt", "Decide the fate of the Briar Shrine:"))
+		)
+
+
+func _on_debug_open_fast_travel_map() -> void:
+	if map_ui != null:
+		map_ui.open_fast_travel(0)
 
 
 func _on_hud_open_abilities() -> void:

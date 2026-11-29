@@ -230,7 +230,10 @@ func _grab_dialogue_focus() -> void:
 		ControllerUIHelper.apply_focus_visuals(_skip_btn)
 		ControllerUIHelper.apply_focus_visuals(_next_btn)
 		_next_btn.grab_focus()
-		_next_btn.call_deferred("grab_focus")
+		(func() -> void:
+			if is_instance_valid(_next_btn) and _next_btn.is_inside_tree() and _next_btn.is_visible_in_tree():
+				_next_btn.grab_focus()
+		).call_deferred()
 
 
 func advance_line() -> void:
@@ -291,6 +294,9 @@ func cast_player_vote(player_id: int, choice_id_or_index: Variant) -> Dictionary
 	_refresh_vote_panel()
 	if bool(res.get("resolved", false)):
 		_vote_active = false
+		_refresh_vote_panel()
+		_refresh_text_display()
+		_grab_dialogue_focus()
 		var win_opt: Dictionary = res.get("winning_option", {}) as Dictionary
 		story_vote_completed.emit(_vote_system.vote_id, win_opt)
 	return res
@@ -406,6 +412,7 @@ func _refresh_vote_panel() -> void:
 
 	if _player_votes_box != null:
 		for c: Node in _player_votes_box.get_children():
+			_player_votes_box.remove_child(c)
 			c.queue_free()
 		var eligible: Array = state.get("eligible_player_ids", []) as Array
 		var votes_map: Dictionary = state.get("votes", {}) as Dictionary
@@ -448,6 +455,7 @@ func _refresh_vote_panel() -> void:
 
 	if _vote_options_box != null:
 		for c: Node in _vote_options_box.get_children():
+			_vote_options_box.remove_child(c)
 			c.queue_free()
 		var opts_list: Array = state.get("options", []) as Array
 		var counts: Dictionary = _vote_system.get_vote_counts()
@@ -460,6 +468,15 @@ func _refresh_vote_panel() -> void:
 				lbl.add_theme_color_override("font_color", COLOR_CREAM)
 				lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				_vote_options_box.add_child(lbl)
+
+	if is_inside_tree():
+		ControllerUIHelper.apply_focus_visuals_recursive(_vote_panel)
+		var v_focus: Control = ControllerUIHelper.grab_first_focus(_player_votes_box)
+		if v_focus != null:
+			(func() -> void:
+				if is_instance_valid(v_focus) and v_focus.is_inside_tree() and v_focus.is_visible_in_tree():
+					v_focus.grab_focus()
+			).call_deferred()
 
 
 func _build_ui() -> void:
