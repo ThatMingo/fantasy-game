@@ -682,10 +682,11 @@ func apply_damage_result(result: CombatTypes.DamageResult, packet: CombatTypes.D
 	if result.was_friendly_blocked or result.was_evaded or result.was_parried or is_downed():
 		return
 	if result.final_amount > 0.0:
-		profile.hp = maxf(0.0, profile.hp - result.final_amount)
+		var min_hp: float = 1.0 if profile.is_in_training_grounds else 0.0
+		profile.hp = maxf(min_hp, profile.hp - result.final_amount)
 		if visual != null:
 			visual.play_hurt()
-		if profile.hp <= 0.0:
+		if profile.hp <= 0.0 and not profile.is_in_training_grounds:
 			profile.hp = 0.0
 			profile.is_downed = true
 			revive_progress = 0.0

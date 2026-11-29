@@ -573,26 +573,28 @@ func _handle_defeat(packet: CombatTypes.DamagePacket = null) -> void:
 	ai_state = AIState.DEFEATED
 	if visual != null:
 		visual.set_telegraph(false)
-	if not is_reinforcement and not enemy_id.is_empty():
+	var is_practice: bool = has_meta("is_practice_enemy") and bool(get_meta("is_practice_enemy"))
+	if not is_practice and not is_reinforcement and not enemy_id.is_empty():
 		WorldState.register_enemy_zone(enemy_id, zone_id)
 		WorldState.defeated_enemy_ids[enemy_id] = int(zone_id)
 		if is_story_boss:
 			WorldState.mark_story_boss_defeated(enemy_id)
-	if is_objective_target:
+	if not is_practice and is_objective_target:
 		WorldState.advance_main_objective(1)
 
-	# Award personal Gold & XP to active players nearby / attacker
-	var killer_id: int = packet.attacker_id if packet != null else 0
-	var gold_reward: int = 18 if enemy_type == "briar_warden" else 7
-	var xp_reward: int = 35 if enemy_type == "briar_warden" else 12
-	if CoopSession.get_player(killer_id) != null:
-		CoopSession.award_personal_loot(killer_id, {
-			"id": "enemy_bounty_" + enemy_type,
-			"name": display_name + " Bounty",
-			"type": "currency",
-			"gold": gold_reward,
-			"xp": xp_reward,
-		})
+	# Award personal Gold & XP to active players nearby / attacker (Training Grounds gives 0 rewards)
+	if not is_practice:
+		var killer_id: int = packet.attacker_id if packet != null else 0
+		var gold_reward: int = 18 if enemy_type == "briar_warden" else 7
+		var xp_reward: int = 35 if enemy_type == "briar_warden" else 12
+		if CoopSession.get_player(killer_id) != null:
+			CoopSession.award_personal_loot(killer_id, {
+				"id": "enemy_bounty_" + enemy_type,
+				"name": display_name + " Bounty",
+				"type": "currency",
+				"gold": gold_reward,
+				"xp": xp_reward,
+			})
 
 	enemy_defeated.emit(self, enemy_id, is_objective_target, global_position)
 	EventBus.sfx_requested.emit("hit", global_position)

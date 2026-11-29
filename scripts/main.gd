@@ -323,6 +323,8 @@ func _spawn_npcs(spawn_list: Array[Dictionary]) -> void:
 		npc.rotation.y = float(spec.get("facing_yaw", 0.0))
 		npcs_container.add_child(npc)
 		npc.configure(npc_id, npc_name, mapped_role, species, lines)
+		if not npc.npc_interacted.is_connected(_on_npc_interacted):
+			npc.npc_interacted.connect(_on_npc_interacted)
 		_npc_specs[npc_id] = spec.duplicate(true)
 		npc_nodes.append(npc)
 
@@ -494,6 +496,8 @@ func _spawn_players(spawns: Array[Vector3]) -> void:
 
 		if not player.basic_attack_triggered.is_connected(_on_player_basic_attack):
 			player.basic_attack_triggered.connect(_on_player_basic_attack)
+		if not player.heavy_attack_triggered.is_connected(_on_player_heavy_attack):
+			player.heavy_attack_triggered.connect(_on_player_heavy_attack)
 		if not player.ability_triggered.is_connected(_on_player_ability_triggered):
 			player.ability_triggered.connect(_on_player_ability_triggered)
 		if not player.synergy_requested.is_connected(_on_player_synergy_requested):
@@ -595,6 +599,16 @@ func _on_player_basic_attack(
 			w_def.attack_range + 2.5,
 			0
 		)
+
+
+func _on_player_heavy_attack(
+	player_node: Node3D,
+	_weapon_def: CombatTypes.WeaponDef,
+	_origin: Vector3,
+	_facing: Vector3
+) -> void:
+	if player_node != null:
+		EventBus.camera_shake_requested.emit(0.14, 0.12)
 
 
 func _on_player_ability_triggered(
@@ -779,6 +793,47 @@ func _on_objective_updated(
 ) -> void:
 	if quest_manager != null:
 		quest_manager.sync_world_main_objective(progress, target)
+
+
+func _on_npc_interacted(npc_node: Node3D, player: PlayerCharacter) -> void:
+	var npc: NPCCharacter = npc_node as NPCCharacter
+	if npc == null or player == null:
+		return
+	var pid: int = player.player_id
+	var prof: CoopSession.PlayerProfile = player.profile if player.profile != null else CoopSession.get_player(pid)
+	var cur_zone: Terms.ZoneId = prof.current_zone if prof != null else Terms.ZoneId.MAIN_ZONE
+	var spec: Dictionary = _npc_specs.get(npc.npc_id, {}) as Dictionary
+	var raw_role: String = str(spec.get("role", npc.npc_role))
+	var lower_role: String = raw_role.to_lower()
+	var has_full_dialogue: bool = bool(spec.get("has_full_dialogue", false))
+
+	if "banker" in lower_role:
+		if inventory_shop_ui != null:
+			inventory_shop_ui.open_ui(prof, 3, "main_zone_merchant", cur_zone)
+	elif "species" in lower_role or "stylist" in lower_role:
+		if character_creation_ui != null:
+			character_creation_ui.open_species_shop(pid)
+	elif "blacksmith" in lower_role:
+		if life_systems_ui != null:
+			life_systems_ui.open_ui(prof, 0, cur_zone)
+	elif "stitch" in lower_role or "tailor" in lower_role:
+		if life_systems_ui != null:
+			life_systems_ui.open_ui(prof, 1, cur_zone)
+	elif "property" in lower_role or "estate" in lower_role:
+		if life_systems_ui != null:
+			life_systems_ui.open_ui(prof, 2, cur_zone)
+	elif "guild" in lower_role and "steward" in lower_role:
+		if life_systems_ui != null:
+			life_systems_ui.open_ui(prof, 3, cur_zone)
+	elif "training" in lower_role and "master" in lower_role:
+		if life_systems_ui != null:
+			life_systems_ui.open_ui(prof, 4, cur_zone)
+	elif "merchant" in lower_role or "vendor" in lower_role or "grocer" in lower_role:
+		var merch_type: String = "caravan_merchant" if "caravan" in lower_role else "main_zone_merchant"
+		if inventory_shop_ui != null:
+			inventory_shop_ui.open_ui(prof, 2, merch_type, cur_zone)
+	elif has_full_dialogue and dialogue_ui != null:
+		dialogue_ui.open_dialogue(npc.display_name, npc.dialogue_lines, raw_role)
 
 
 func _on_interactable_interacted(interactable: Node3D, player: PlayerCharacter) -> void:

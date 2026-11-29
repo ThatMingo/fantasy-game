@@ -3,6 +3,8 @@ extends StaticBody3D
 ## Cozy animal NPC supporting townsfolk, merchant potion refills (cheaper in
 ## safe zones), and guild_steward popup dialogue interactions.
 
+signal npc_interacted(npc: Node3D, player: PlayerCharacter)
+
 @export var npc_id: String = "npc_townsfolk"
 @export var display_name: String = "Bram"
 @export var npc_role: String = "townsfolk"
@@ -125,6 +127,7 @@ func interact(player: PlayerCharacter) -> void:
 		line,
 		global_position + Vector3(0.0, 1.45, 0.0)
 	)
+	npc_interacted.emit(self, player)
 
 
 func _handle_merchant_refill(player: PlayerCharacter) -> String:

@@ -381,6 +381,100 @@ func _run_tests() -> void:
 	_assert(bool(set_ui.call("is_open")), "open_settings_requested opens SettingsUI")
 	set_ui.call("close_settings")
 
+	# 11. Regression checks: Heavy attack, Training Grounds safety & zero-reward practice enemy, NPC UI dispatch
+	_damage_events.clear()
+	p0_prof.set("stamina", float(p0_prof.call("get_effective_max_stamina")))
+	p0.global_position = dummy.global_position + Vector3(0.0, 0.0, 1.3)
+	p0.call("apply_input_frame", PlayerInputFrame.new(), 1.0)
+	await physics_frame
+	_assert(bool(p0.call("heavy_attack", Vector3.INF, Vector3(0.0, 0.0, -1.0))), "P0 heavy_attack triggers in Main")
+	await physics_frame
+	await physics_frame
+	var heavy_hit_dummy: bool = false
+	for ev: Dictionary in _damage_events:
+		if int(ev.get("target_id", -1)) == dummy_actor_id:
+			var hres: CombatTypes.DamageResult = ev.get("result") as CombatTypes.DamageResult
+			if hres != null and hres.final_amount > 0.0:
+				heavy_hit_dummy = true
+				break
+	_assert(heavy_hit_dummy, "Heavy attack deals damage to Training Dummy in Main")
+
+	# Training Grounds: lethal damage never kills/downs player & restores HP >= 1.0
+	p0.global_position = tg_bounds.position + tg_bounds.size * 0.5
+	p0.global_position.y = 0.2
+	zone_mgr.call("update_player_location", 0, p0.global_position)
+	_assert(bool(p0_prof.get("is_in_training_grounds")), "P0 inside Training Grounds for safety check")
+	var tg_wipe_count: Array[int] = [0]
+	var tg_wipe_cb: Callable = func(_pos: Vector3) -> void:
+		tg_wipe_count[0] += 1
+	event_bus.connect("party_wiped", tg_wipe_cb)
+	var tg_lethal_res: CombatTypes.DamageResult = CombatTypes.DamageResult.new()
+	tg_lethal_res.final_amount = 9999.0
+	p0.call("apply_damage_result", tg_lethal_res, lethal_pkt)
+	event_bus.disconnect("party_wiped", tg_wipe_cb)
+	_assert(not bool(p0.call("is_downed")), "Player cannot be downed inside Training Grounds")
+	_assert(is_equal_approx(float(p0_prof.get("hp")), 1.0), "Player HP clamps to >= 1.0 inside Training Grounds")
+	_assert(tg_wipe_count[0] == 0, "Lethal hit in Training Grounds never triggers party_wiped")
+
+	# Training Grounds practice enemy gives 0 Gold, 0 XP, and is not marked permanently defeated
+	var practice_enemy: Node3D = null
+	for en_val: Variant in main_node.get("enemy_nodes") as Array:
+		if en_val is Node3D and bool((en_val as Node3D).get_meta("is_practice_enemy", false)):
+			practice_enemy = en_val as Node3D
+			break
+	_assert(practice_enemy != null, "Training Grounds practice enemy exists in Main")
+	if practice_enemy != null:
+		var pe_id: String = str(practice_enemy.get("enemy_id"))
+		var gold_before_pe: int = int(p0_prof.get("gold"))
+		var xp_before_pe: int = int(p0_prof.get("xp"))
+		var pe_pkt: CombatTypes.DamagePacket = CombatTypes.DamagePacket.new()
+		pe_pkt.attacker_id = 0
+		pe_pkt.attacker_team = Terms.Team.PLAYERS
+		pe_pkt.base_amount = 999.0
+		var pe_res: CombatTypes.DamageResult = CombatTypes.DamageResult.new()
+		pe_res.final_amount = 999.0
+		practice_enemy.call("apply_damage_result", pe_res, pe_pkt)
+		_assert(int(p0_prof.get("gold")) == gold_before_pe, "Training Grounds practice enemy gives 0 Gold")
+		_assert(int(p0_prof.get("xp")) == xp_before_pe, "Training Grounds practice enemy gives 0 XP")
+		_assert(not (world_state.get("defeated_enemy_ids") as Dictionary).has(pe_id), "Training Grounds practice enemy is not locked in defeated_enemy_ids")
+
+	# NPC interactions open DialogueUI, InventoryShopUI, LifeSystemsUI, and Species Shop
+	var dlg_ui: CanvasLayer = main_node.get("dialogue_ui") as CanvasLayer
+	var npcs_arr: Array = main_node.get("npc_nodes") as Array
+	var npc_specs_map: Dictionary = main_node.get("_npc_specs") as Dictionary
+	var tested_dlg: bool = false
+	var tested_merch: bool = false
+	var tested_smith: bool = false
+	var tested_species: bool = false
+	for npc_val: Variant in npcs_arr:
+		var npc_node: Node3D = npc_val as Node3D
+		if npc_node == null:
+			continue
+		var nid: String = str(npc_node.get("npc_id"))
+		var spec: Dictionary = npc_specs_map.get(nid, {}) as Dictionary
+		var r_lower: String = str(spec.get("role", "")).to_lower()
+		if not tested_dlg and bool(spec.get("has_full_dialogue", false)) and not ("guild" in r_lower and "steward" in r_lower) and not ("blacksmith" in r_lower) and not ("property" in r_lower) and not ("training" in r_lower):
+			npc_node.call("interact", p0)
+			_assert(bool(dlg_ui.call("is_open")), "Full-dialogue NPC opens DialogueUI: " + nid)
+			dlg_ui.call("close_dialogue")
+			tested_dlg = true
+		elif not tested_merch and ("merchant" in r_lower or "vendor" in r_lower):
+			npc_node.call("interact", p0)
+			_assert(bool(inv_ui.call("is_open")) and int(inv_ui.call("get_current_tab")) == 2, "Merchant NPC opens InventoryShopUI Merchant tab")
+			inv_ui.call("close_ui")
+			tested_merch = true
+		elif not tested_smith and "blacksmith" in r_lower:
+			npc_node.call("interact", p0)
+			_assert(bool(life_ui.call("is_open")) and int(life_ui.call("get_current_tab")) == 0, "Blacksmith NPC opens LifeSystemsUI Crafting tab")
+			life_ui.call("close_ui")
+			tested_smith = true
+		elif not tested_species and ("species" in r_lower or "stylist" in r_lower):
+			npc_node.call("interact", p0)
+			_assert(char_ui.visible, "Species Stylist NPC opens Species Shop UI")
+			char_ui.call("close_ui")
+			tested_species = true
+	_assert(tested_dlg and tested_merch and tested_smith and tested_species, "Verified Story NPC, Merchant, Blacksmith, and Species NPC interactions in Main")
+
 	# Clean up
 	event_bus.disconnect("damage_dealt", _on_damage_dealt)
 	main_node.queue_free()
