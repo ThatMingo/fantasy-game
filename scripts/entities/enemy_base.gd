@@ -378,13 +378,28 @@ func _chase_and_decide(delta: float) -> void:
 		_begin_windup(dir)
 
 
+func _get_vfx_parent() -> Node:
+	if is_inside_tree():
+		if get_tree().current_scene != null:
+			return get_tree().current_scene
+		return get_parent()
+	return get_parent()
+
+
 func _begin_windup(dir: Vector3) -> void:
 	ai_state = AIState.WINDUP
 	_state_timer = windup_duration
 	_charge_dir = dir.normalized()
+	var glow_color: Color = Color(0.95, 0.36, 0.22) if enemy_type == "briar_warden" else Color(1.0, 0.72, 0.22)
 	if visual != null:
-		var glow_color: Color = Color(0.95, 0.36, 0.22) if enemy_type == "briar_warden" else Color(1.0, 0.72, 0.22)
 		visual.set_telegraph(true, glow_color)
+	if enemy_type in ["stone_badger", "briar_warden", "thorn_boar"] or is_elite:
+		var vfx_p: Node = _get_vfx_parent()
+		if vfx_p != null:
+			var t_rad: float = 3.0 if enemy_type in ["stone_badger", "briar_warden"] else 1.8
+			CombatVFX.spawn_telegraph_ring(vfx_p, global_position, glow_color, t_rad, windup_duration)
+		if is_boss or is_elite:
+			EventBus.sfx_requested.emit("enemy_windup", global_position)
 
 
 func _execute_attack() -> void:
@@ -499,6 +514,10 @@ func _execute_attack() -> void:
 			}
 			ai_state = AIState.ATTACK_RECOVER
 			_state_timer = 0.44 if boss_phase >= 2 else 0.50
+			if _warden_sweep_toggle:
+				var vfx_bw: Node = _get_vfx_parent()
+				if vfx_bw != null:
+					CombatVFX.spawn_shockwave_ring(vfx_bw, global_position, Color(0.36, 0.88, 0.48), 3.2 if boss_phase >= 2 else 2.8)
 		_:
 			attack_data = {
 				"attack_id": "basic_strike",
@@ -563,6 +582,7 @@ func _update_visual(delta: float) -> void:
 		"is_blocking": false,
 		"is_downed": ai_state == AIState.DEFEATED,
 		"is_confused": _is_confused,
+		"is_staggered": _stagger_timer > 0.0,
 	})
 
 
@@ -596,8 +616,12 @@ func _handle_defeat(packet: CombatTypes.DamagePacket = null) -> void:
 				"xp": xp_reward,
 			})
 
+	var vfx_p: Node = _get_vfx_parent()
+	if vfx_p != null:
+		var puff_col: Color = visual._base_fur_color if visual != null else Color(0.86, 0.80, 0.68)
+		CombatVFX.spawn_defeat_puff(vfx_p, global_position, puff_col)
 	enemy_defeated.emit(self, enemy_id, is_objective_target, global_position)
-	EventBus.sfx_requested.emit("hit", global_position)
+	EventBus.sfx_requested.emit("enemy_defeat", global_position)
 	queue_free()
 
 
@@ -648,6 +672,12 @@ func apply_damage_result(result: CombatTypes.DamageResult, packet: CombatTypes.D
 		hp = maxf(0.0, hp - result.final_amount)
 		if visual != null:
 			visual.play_hurt()
+		var vfx_p: Node = _get_vfx_parent()
+		if vfx_p != null:
+			var spark_pos: Vector3 = result.hit_position if result.hit_position != Vector3.ZERO else (global_position + Vector3(0.0, 0.85, 0.0))
+			var spark_col: Color = Terms.damage_type_color(result.damage_type)
+			CombatVFX.spawn_hit_spark(vfx_p, spark_pos, spark_col, result.was_crit)
+		EventBus.sfx_requested.emit("enemy_hit", global_position)
 		if hp <= 0.0:
 			result.target_downed = true
 			_handle_defeat(packet)

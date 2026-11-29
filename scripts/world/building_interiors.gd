@@ -25,7 +25,7 @@ const BUILDING_ORDER: Array[String] = [
 
 const BUILDING_LABELS: Dictionary = {
 	"inn": "The Hearthstone Inn",
-	"starting_home": "Starting Home (Inn Loft)",
+	"starting_home": "Starting Home",
 	"merchant_shop": "Sunlit Market & Potions Shop",
 	"workshop": "Artisan Crafting Workshop",
 	"adventurers_guild": "Adventurers' Guildhall",
@@ -276,15 +276,16 @@ static func _build_starting_home(parent: Node3D, origin: Vector3, ctx: Dictionar
 	_place_prop(room, "furniture", "pottedPlant", origin + Vector3(-4.3, 0.0, 3.2), 2.1, 0.0, true)
 	_place_prop(room, "furniture", "coatRackStanding", origin + Vector3(-1.9, 0.0, 3.5), 2.1, 0.0, true)
 
-	# Personal Storage Chest in NE corner
-	var chest_pos: Vector3 = origin + Vector3(2.8, 0.0, -3.2)
-	_place_prop(room, "mini-dungeon", "chest", chest_pos, 2.0, 0.0, true)
-	_add_station_label(room, chest_pos + Vector3(0.0, 1.35, 0.0), "Personal Storage", Color(0.98, 0.86, 0.48))
+	# Personal Storage Chest in NE corner (visual rendered by Interactable("personal_storage"))
+	var chest_pos: Vector3 = origin + Vector3(2.8, 0.0, -3.0)
+	_place_prop(room, "furniture", "rugDoormat", chest_pos + Vector3(0.0, 0.01, 0.0), 1.9, 0.0, false)
+	_add_warm_point_light(room, chest_pos + Vector3(0.0, 1.35, 0.2), Color(1.0, 0.84, 0.44), 0.85, 4.5, ctx, false)
+	_add_station_label(room, chest_pos + Vector3(0.0, 1.55, 0.0), "Personal Storage", Color(0.98, 0.86, 0.48))
 
 	(ctx["interactable_spawns"] as Array[Dictionary]).append({
 		"id": "starting_home_personal_storage",
 		"type": "personal_storage",
-		"position": chest_pos + Vector3(0.0, 0.0, 0.6),
+		"position": chest_pos,
 		"subzone_id": Terms.SubzoneId.GUILDHALL_QUARTER,
 		"metadata": {"label": "Personal Storage Chest"},
 	})
@@ -349,17 +350,18 @@ static func _build_merchant_shop(parent: Node3D, origin: Vector3, ctx: Dictionar
 	_place_prop(room, "mini-dungeon", "potion", potion_tbl + Vector3(0.0, 0.68, 0.1), 1.25, 45.0, false)
 	_place_prop(room, "mini-dungeon", "weapon-sword", potion_tbl + Vector3(0.55, 0.74, 0.0), 1.1, 30.0, false)
 
-	# Shop Counter & Register
-	var counter_pos: Vector3 = origin + Vector3(-1.5, 0.0, -0.6)
+	# Shop Counter & Merchant Counter Interactable (flush side-by-side, zero overlap)
+	var counter_pos: Vector3 = origin + Vector3(-1.8, 0.0, -0.8)
 	_place_prop(room, "furniture", "kitchenBar", counter_pos, 2.6, 0.0, true)
-	_place_prop(room, "furniture", "kitchenBar", counter_pos + Vector3(1.2, 0.0, 0.0), 2.6, 0.0, true)
-	_place_prop(room, "mini-shop", "cash-register", counter_pos + Vector3(0.8, 1.08, 0.0), 0.85, 0.0, false)
-	_add_station_label(room, counter_pos + Vector3(0.5, 1.85, 0.0), "Merchant Counter", Color(0.98, 0.86, 0.44))
+	_place_prop(room, "furniture", "kitchenBar", counter_pos + Vector3(1.15, 0.0, 0.0), 2.6, 0.0, true)
+	var register_pos: Vector3 = counter_pos + Vector3(2.15, 0.0, 0.0)
+	_add_warm_point_light(room, register_pos + Vector3(0.0, 1.5, 0.2), Color(1.0, 0.86, 0.48), 0.85, 4.5, ctx, false)
+	_add_station_label(room, register_pos + Vector3(0.0, 1.70, 0.0), "Merchant Counter", Color(0.98, 0.86, 0.44))
 
 	(ctx["interactable_spawns"] as Array[Dictionary]).append({
 		"id": "interior_merchant_counter",
 		"type": "merchant_counter",
-		"position": counter_pos + Vector3(0.5, 0.0, 0.85),
+		"position": register_pos,
 		"subzone_id": Terms.SubzoneId.SUNLIT_PLAZA,
 		"metadata": {"label": "Market Shop Counter"},
 	})
@@ -408,51 +410,52 @@ static func _build_workshop(parent: Node3D, origin: Vector3, ctx: Dictionary) ->
 	)
 	var room: Node3D = shell["room"] as Node3D
 
-	# Station 1 (West): Blacksmith Forge & Glowing Anvil
+	# Station 1 (West): Blacksmith Forge & Glowing Anvil (Interactable("crafting_anvil") renders anvil+rack)
 	var forge_pos: Vector3 = origin + Vector3(-5.0, 0.0, -3.5)
 	_build_hearth_fireplace(room, forge_pos, mats, ctx, true)
-	var anvil_pos: Vector3 = origin + Vector3(-4.2, 0.0, -1.3)
-	_build_anvil_prop(room, anvil_pos, mats)
-	_place_prop(room, "mini-dungeon", "weapon-sword", anvil_pos + Vector3(0.0, 0.85, 0.0), 1.1, 45.0, false)
+	var anvil_pos: Vector3 = origin + Vector3(-4.2, 0.0, -1.2)
 	_place_prop(room, "mini-dungeon", "barrel", origin + Vector3(-5.8, 0.0, 1.0), 1.9, 0.0, true)
-	_add_station_label(room, anvil_pos + Vector3(0.0, 1.45, 0.0), "Blacksmith Anvil", Color(1.0, 0.68, 0.34))
+	_add_warm_point_light(room, anvil_pos + Vector3(0.0, 1.4, 0.0), Color(1.0, 0.64, 0.28), 1.0, 5.0, ctx, false)
+	_add_station_label(room, anvil_pos + Vector3(0.0, 1.70, 0.0), "Blacksmith Forge", Color(1.0, 0.68, 0.34))
 
 	(ctx["interactable_spawns"] as Array[Dictionary]).append({
 		"id": "interior_blacksmith_anvil",
 		"type": "crafting_anvil",
-		"position": anvil_pos + Vector3(0.8, 0.0, 0.4),
+		"position": anvil_pos,
 		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
 		"metadata": {"label": "Blacksmith Forge & Anvil", "workshop": "blacksmith"},
 	})
 
-	# Station 2 (Center-North): Tailor Loom & Table
-	var tailor_pos: Vector3 = origin + Vector3(0.0, 0.0, -3.0)
+	# Station 2 (Center-North): Tailor's Loom & Table (cleanly spaced craft node)
+	var tailor_pos: Vector3 = origin + Vector3(0.2, 0.0, -3.2)
 	_place_prop(room, "mini-shop", "clothing-table", tailor_pos, 1.85, 0.0, true)
-	_place_prop(room, "mini-shop", "clothing-rack", tailor_pos + Vector3(1.8, 0.0, -0.4), 1.8, 0.0, true)
-	_place_prop(room, "mini-shop", "mannequin", tailor_pos + Vector3(-1.6, 0.0, -0.5), 1.9, 15.0, true)
-	_add_station_label(room, tailor_pos + Vector3(0.0, 1.65, 0.0), "Tailor Table", Color(0.88, 0.72, 0.98))
+	_place_prop(room, "mini-shop", "clothing-rack", tailor_pos + Vector3(1.8, 0.0, -0.3), 1.8, 0.0, true)
+	_place_prop(room, "mini-shop", "mannequin", tailor_pos + Vector3(-1.6, 0.0, -0.4), 1.9, 15.0, true)
+	var tailor_craft_pos: Vector3 = tailor_pos + Vector3(0.0, 0.0, 1.35)
+	_add_station_label(room, tailor_craft_pos + Vector3(0.0, 1.65, 0.0), "Tailor's Loom", Color(0.88, 0.72, 0.98))
 
 	(ctx["interactable_spawns"] as Array[Dictionary]).append({
 		"id": "interior_tailor_bench",
 		"type": "crafting_anvil",
-		"position": tailor_pos + Vector3(0.0, 0.0, 1.1),
+		"position": tailor_craft_pos,
 		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
-		"metadata": {"label": "Tailor Crafting Table", "workshop": "tailor"},
+		"metadata": {"label": "Tailor's Loom & Table", "workshop": "tailor"},
 	})
 
-	# Station 3 (East): Carpenter Workbench
-	var carp_pos: Vector3 = origin + Vector3(4.5, 0.0, -1.6)
+	# Station 3 (East): Carpenter's Bench (cleanly spaced craft node)
+	var carp_pos: Vector3 = origin + Vector3(4.9, 0.0, -1.8)
 	_place_prop(room, "furniture", "desk", carp_pos, 2.3, -90.0, true)
-	_place_prop(room, "fantasy-town", "planks", origin + Vector3(5.6, 0.0, -3.6), 1.4, 90.0, true)
+	_place_prop(room, "fantasy-town", "planks", origin + Vector3(5.6, 0.0, -3.8), 1.4, 90.0, true)
 	_place_prop(room, "mini-dungeon", "barrel", origin + Vector3(5.5, 0.0, 1.2), 1.8, 12.0, true)
-	_add_station_label(room, carp_pos + Vector3(0.0, 1.45, 0.0), "Carpenter Bench", Color(0.76, 0.90, 0.56))
+	var carp_craft_pos: Vector3 = carp_pos + Vector3(-1.45, 0.0, 0.85)
+	_add_station_label(room, carp_craft_pos + Vector3(0.0, 1.65, 0.0), "Carpenter's Bench", Color(0.76, 0.90, 0.56))
 
 	(ctx["interactable_spawns"] as Array[Dictionary]).append({
 		"id": "interior_carpenter_bench",
 		"type": "crafting_anvil",
-		"position": carp_pos + Vector3(-0.9, 0.0, 0.4),
+		"position": carp_craft_pos,
 		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
-		"metadata": {"label": "Carpenter Workbench", "workshop": "carpenter"},
+		"metadata": {"label": "Carpenter's Bench", "workshop": "carpenter"},
 	})
 
 	(ctx["npc_spawns"] as Array[Dictionary]).append({
@@ -734,14 +737,15 @@ static func _build_bank(parent: Node3D, origin: Vector3, ctx: Dictionary) -> Dic
 	_place_prop(room, "furniture", "kitchenBar", counter_pos + Vector3(1.1, 0.0, 0.0), 2.5, 0.0, true)
 	_place_prop(room, "mini-dungeon", "coin", counter_pos + Vector3(0.9, 1.08, 0.0), 1.1, 0.0, false)
 
-	var chest_pos: Vector3 = origin + Vector3(2.8, 0.0, -1.8)
-	_place_prop(room, "mini-dungeon", "chest", chest_pos, 2.15, 0.0, true)
-	_add_station_label(room, chest_pos + Vector3(0.0, 1.45, 0.0), "Shared Bank (10 Slots)", Color(1.0, 0.86, 0.36))
+	# Shared Bank Chest (10 slots) — visual rendered by Interactable("bank_chest")
+	var chest_pos: Vector3 = origin + Vector3(2.8, 0.0, -1.6)
+	_place_prop(room, "furniture", "rugDoormat", chest_pos + Vector3(0.0, 0.01, 0.0), 1.9, 0.0, false)
+	_add_station_label(room, chest_pos + Vector3(0.0, 1.55, 0.0), "Shared Bank (10 Slots)", Color(1.0, 0.86, 0.36))
 
 	(ctx["interactable_spawns"] as Array[Dictionary]).append({
 		"id": "interior_bank_vault_chest",
 		"type": "bank_chest",
-		"position": chest_pos + Vector3(0.0, 0.0, 0.85),
+		"position": chest_pos,
 		"subzone_id": Terms.SubzoneId.MARKET_QUARTER,
 		"metadata": {"label": "Shared Bank Vault (10 Slots)", "slots": 10},
 	})
@@ -801,15 +805,14 @@ static func _build_stitching_shop(parent: Node3D, origin: Vector3, ctx: Dictiona
 	# Full-length boutique mirror
 	_build_boutique_mirror(room, origin + Vector3(1.8, 0.0, -3.9), mats["gold_brass"] as Material, mats["magic_glow"] as Material)
 
-	# Stitching Counter Interactable
-	var counter_pos: Vector3 = origin + Vector3(-0.6, 0.0, -0.8)
-	_place_prop(room, "furniture", "kitchenBar", counter_pos, 2.4, 0.0, true)
-	_add_station_label(room, counter_pos + Vector3(0.0, 1.75, 0.0), "Stitching Counter", Color(0.92, 0.74, 1.0))
+	# Stitching Counter Interactable (Interactable("stitching_counter") renders clothing-table cleanly)
+	var counter_pos: Vector3 = origin + Vector3(-0.6, 0.0, -0.7)
+	_add_station_label(room, counter_pos + Vector3(0.0, 1.65, 0.0), "Stitching Counter", Color(0.92, 0.74, 1.0))
 
 	(ctx["interactable_spawns"] as Array[Dictionary]).append({
 		"id": "interior_stitching_counter",
 		"type": "stitching_counter",
-		"position": counter_pos + Vector3(0.0, 0.0, 0.9),
+		"position": counter_pos,
 		"subzone_id": Terms.SubzoneId.ARTISAN_TERRACE,
 		"metadata": {"label": "Stitching Shop Counter"},
 	})
@@ -1164,14 +1167,6 @@ static func _build_hearth_fireplace(
 	fire_light.omni_attenuation = 1.35
 	parent.add_child(fire_light)
 	(ctx["campfire_lights"] as Array[OmniLight3D]).append(fire_light)
-
-
-static func _build_anvil_prop(parent: Node3D, pos: Vector3, mats: Dictionary) -> void:
-	var mat_iron: Material = mats["iron"] as Material
-	var mat_wood: Material = mats["wood_dark"] as Material
-	_add_static_box(parent, "AnvilStump", pos + Vector3(0.0, 0.28, 0.0), Vector3(0.75, 0.56, 0.75), mat_wood)
-	_add_visual_box(parent, "AnvilBody", pos + Vector3(0.0, 0.70, 0.0), Vector3(0.88, 0.32, 0.44), mat_iron)
-	_add_visual_box(parent, "AnvilHorn", pos + Vector3(0.50, 0.76, 0.0), Vector3(0.28, 0.18, 0.24), mat_iron)
 
 
 static func _build_contract_board_prop(

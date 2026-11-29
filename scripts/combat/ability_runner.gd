@@ -30,6 +30,55 @@ func _ready() -> void:
 func setup(p_player_id: int, p_owner_actor: Node3D) -> void:
 	player_id = p_player_id
 	owner_actor = p_owner_actor
+	_connect_owner_weapon_signals(owner_actor)
+
+
+func _connect_owner_weapon_signals(actor: Node3D) -> void:
+	if actor == null:
+		return
+	if actor.has_signal("basic_attack_triggered"):
+		var cb_basic: Callable = Callable(self, "_on_owner_basic_attack")
+		if not actor.is_connected("basic_attack_triggered", cb_basic):
+			actor.connect("basic_attack_triggered", cb_basic)
+	if actor.has_signal("heavy_attack_triggered"):
+		var cb_heavy: Callable = Callable(self, "_on_owner_heavy_attack")
+		if not actor.is_connected("heavy_attack_triggered", cb_heavy):
+			actor.connect("heavy_attack_triggered", cb_heavy)
+
+
+func _on_owner_basic_attack(
+	_player_node: Node3D,
+	weapon_def: CombatTypes.WeaponDef,
+	_combo_step: int,
+	origin: Vector3,
+	facing: Vector3
+) -> void:
+	_trigger_weapon_field_interaction(weapon_def, origin, facing)
+
+
+func _on_owner_heavy_attack(
+	_player_node: Node3D,
+	weapon_def: CombatTypes.WeaponDef,
+	origin: Vector3,
+	facing: Vector3
+) -> void:
+	_trigger_weapon_field_interaction(weapon_def, origin, facing)
+
+
+func _trigger_weapon_field_interaction(
+	weapon_def: CombatTypes.WeaponDef,
+	origin: Vector3,
+	facing: Vector3
+) -> void:
+	if weapon_def == null:
+		return
+	var flat_facing: Vector3 = Vector3(facing.x, 0.0, facing.z)
+	if flat_facing.length_squared() > 0.001:
+		flat_facing = flat_facing.normalized()
+	else:
+		flat_facing = Vector3.FORWARD
+	var reach_pos: Vector3 = _resolve_origin(origin) + flat_facing * minf(maxf(1.2, weapon_def.attack_range * 0.5), 2.4)
+	check_weapon_elemental_interaction(weapon_def.id, reach_pos, player_id)
 
 
 func _process(delta: float) -> void:
@@ -324,7 +373,7 @@ func _execute_ability(
 		"gale_gust":
 			CombatVFX.spawn_wind_vortex(vfx_parent, origin + facing * 0.8, 1.8)
 			if event_bus != null:
-				event_bus.emit_signal("sfx_requested", "sword_swing", origin)
+				event_bus.emit_signal("sfx_requested", "magic_cast", origin)
 			var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
 			packet.status_effects.append(
 				CombatTypes.StatusInstance.new(Terms.StatusEffectType.SLOW, 2.5, 0.45, player_id)
@@ -343,7 +392,7 @@ func _execute_ability(
 
 		"frost_lance":
 			if event_bus != null:
-				event_bus.emit_signal("sfx_requested", "sword_swing", origin)
+				event_bus.emit_signal("sfx_requested", "magic_cast", origin)
 			var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
 			if ability.applies_status:
 				var slow_mag: float = 0.50 if is_final else ability.status_magnitude
@@ -381,7 +430,7 @@ func _execute_ability(
 
 		"piercing_volley":
 			if event_bus != null:
-				event_bus.emit_signal("sfx_requested", "sword_swing", origin)
+				event_bus.emit_signal("sfx_requested", "bow_shoot", origin)
 			var angles: Array[float] = [-0.22, 0.0, 0.22]
 			if is_final:
 				angles = [-0.34, -0.17, 0.0, 0.17, 0.34]
@@ -394,7 +443,7 @@ func _execute_ability(
 
 		"spark_bolt":
 			if event_bus != null:
-				event_bus.emit_signal("sfx_requested", "sword_swing", origin)
+				event_bus.emit_signal("sfx_requested", "magic_cast", origin)
 			var packet: CombatTypes.DamagePacket = _make_ability_packet(ability, profile, origin)
 			_spawn_projectile("spark_bolt", origin + Vector3(0.0, 0.85, 0.0) + facing * 0.8, facing, 19.0, packet, attacker_stats, ability.range_distance, 0)
 			if is_final:

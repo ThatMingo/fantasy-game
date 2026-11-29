@@ -140,7 +140,7 @@ func _sync_volumes() -> void:
 	if _is_headless:
 		return
 	var music_vol: float = SettingsManager.get_effective_music_volume()
-	var amb_vol: float = SettingsManager.get_effective_ambience_volume() * 0.25
+	var amb_vol: float = SettingsManager.get_effective_ambience_volume() * 0.22
 	var sfx_vol: float = SettingsManager.get_effective_sfx_volume() * 0.85
 
 	if _music_player != null:
@@ -229,15 +229,26 @@ func _fill_ambience_buffer(_delta: float) -> void:
 
 
 func _build_sfx_bank() -> void:
-	_sfx_waves["sword_swing"] = _synth_sweep(0.14, 340.0, 150.0, 0.35, 0.22)
+	_sfx_waves["sword_swing"] = _synth_sweep(0.14, 340.0, 150.0, 0.36, 0.22)
+	_sfx_waves["heavy_swing"] = _synth_sweep(0.24, 240.0, 82.0, 0.48, 0.32)
+	_sfx_waves["bow_shoot"] = _synth_sweep(0.12, 540.0, 290.0, 0.32, 0.14)
+	_sfx_waves["magic_cast"] = _synth_sweep(0.18, 420.0, 760.0, 0.32, 0.08)
+	_sfx_waves["ability_cast"] = _synth_arpeggio(0.24, [440.0, 587.33, 783.99], 0.38)
 	_sfx_waves["hit"] = _synth_sweep(0.11, 210.0, 82.0, 0.45, 0.30)
+	_sfx_waves["enemy_hit"] = _synth_sweep(0.12, 185.0, 74.0, 0.42, 0.28)
+	_sfx_waves["enemy_defeat"] = _synth_arpeggio(0.26, [392.0, 523.25, 659.25], 0.40)
+	_sfx_waves["enemy_windup"] = _synth_sweep(0.22, 220.0, 360.0, 0.22, 0.05)
 	_sfx_waves["crit"] = _synth_chord(0.24, [523.25, 783.99, 1046.50], 0.48)
-	_sfx_waves["parry"] = _synth_chord(0.20, [880.0, 1318.5], 0.42)
+	_sfx_waves["block"] = _synth_sweep(0.09, 320.0, 180.0, 0.38, 0.38)
+	_sfx_waves["parry"] = _synth_chord(0.22, [880.0, 1318.5, 1760.0], 0.44)
 	_sfx_waves["dodge"] = _synth_sweep(0.13, 240.0, 420.0, 0.28, 0.18)
 	_sfx_waves["potion"] = _synth_arpeggio(0.32, [440.0, 554.37, 659.25, 880.0], 0.36)
 	_sfx_waves["synergy"] = _synth_arpeggio(0.45, [392.0, 523.25, 659.25, 783.99, 1046.5], 0.46)
 	_sfx_waves["revive"] = _synth_arpeggio(0.40, [329.63, 440.0, 554.37, 659.25], 0.42)
 	_sfx_waves["chest"] = _synth_arpeggio(0.38, [523.25, 659.25, 783.99, 1046.5], 0.42)
+	_sfx_waves["ui_nav"] = _synth_sweep(0.045, 520.0, 620.0, 0.18, 0.04)
+	_sfx_waves["ui_confirm"] = _synth_arpeggio(0.11, [523.25, 783.99], 0.26)
+	_sfx_waves["ui_cancel"] = _synth_arpeggio(0.10, [440.0, 329.63], 0.22)
 
 
 func _synth_sweep(duration: float, start_hz: float, end_hz: float, amp: float, noise_mix: float) -> AudioStreamWAV:
@@ -312,6 +323,10 @@ func play_sfx(sfx_id: String, _world_pos: Vector3 = Vector3.ZERO) -> void:
 	var player: AudioStreamPlayer = _sfx_players[_sfx_cursor % _sfx_players.size()]
 	_sfx_cursor += 1
 	player.stream = wav
+	if key in ["sword_swing", "heavy_swing", "bow_shoot", "magic_cast", "hit", "enemy_hit", "block"]:
+		player.pitch_scale = _rng.randf_range(0.94, 1.06)
+	else:
+		player.pitch_scale = 1.0
 	player.play()
 
 

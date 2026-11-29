@@ -96,18 +96,18 @@ static func spawn_slash_arc(
 		flat = Vector3.FORWARD
 	burst.rotation.y = atan2(-flat.x, -flat.z)
 
-	var mat: StandardMaterial3D = _make_vfx_material(color, 0.85, 1.35)
+	var mat: StandardMaterial3D = _make_vfx_material(color, 0.88, 1.45)
 	burst.register_material(mat)
 
-	for i: int in range(-2, 3):
-		var angle: float = float(i) * 0.34
+	for i: int in range(-3, 4):
+		var angle: float = float(i) * 0.28
 		var seg: MeshInstance3D = MeshFactory.make_mesh_instance(
-			MeshFactory.create_box(Vector3(0.36, 0.06, 0.18)),
+			MeshFactory.create_box(Vector3(0.32, 0.055, 0.20)),
 			mat,
 			"ArcSeg_" + str(i),
 			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		)
-		seg.position = Vector3(sin(angle) * radius * 0.72, 0.85, -cos(angle) * radius * 0.72)
+		seg.position = Vector3(sin(angle) * radius * 0.74, 0.85, -cos(angle) * radius * 0.74)
 		seg.rotation.y = -angle
 		burst.add_child(seg)
 
@@ -263,21 +263,34 @@ static func spawn_hit_spark(
 ) -> Node3D:
 	var burst: VFXBurst = VFXBurst.new()
 	burst.name = "VFX_HitSpark"
-	burst.duration = 0.20 if not is_crit else 0.28
-	var s: float = 1.35 if is_crit else 0.85
-	burst.start_scale = Vector3.ONE * (0.4 * s)
-	burst.end_scale = Vector3.ONE * (1.1 * s)
+	burst.duration = 0.20 if not is_crit else 0.30
+	var s: float = 1.38 if is_crit else 0.88
+	burst.start_scale = Vector3.ONE * (0.42 * s)
+	burst.end_scale = Vector3.ONE * (1.15 * s)
+	burst.spin_speed = 5.0 if is_crit else 2.5
 
-	var mat: StandardMaterial3D = _make_vfx_material(color, 0.9, 1.9 if is_crit else 1.2)
+	var mat: StandardMaterial3D = _make_vfx_material(color, 0.92, 2.0 if is_crit else 1.25)
 	burst.register_material(mat)
 
 	var core: MeshInstance3D = MeshFactory.make_mesh_instance(
-		MeshFactory.create_sphere(0.24, 6, 4),
+		MeshFactory.create_sphere(0.22, 6, 4),
 		mat,
 		"SparkCore",
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	)
 	burst.add_child(core)
+
+	var ray_count: int = 4 if is_crit else 2
+	for i: int in range(ray_count):
+		var ray: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_box(Vector3(0.75 if is_crit else 0.48, 0.06, 0.06)),
+			mat,
+			"SparkRay_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		ray.rotation.z = float(i) * (PI / float(ray_count))
+		ray.rotation.y = float(i) * 0.65
+		burst.add_child(ray)
 
 	return _attach_vfx(parent, burst, world_pos)
 
@@ -298,9 +311,19 @@ static func spawn_synergy_burst(
 
 	var primary: Color = Color(1.0, 0.56, 0.20)
 	var secondary: Color = Color(0.56, 0.94, 0.76)
-	if synergy_id == "rime_squall":
-		primary = Color(0.55, 0.90, 1.0)
-		secondary = Color(0.75, 0.98, 0.88)
+	match synergy_id:
+		"ember_cyclone", "blazing_tempest":
+			primary = Color(1.0, 0.50, 0.18)
+			secondary = Color(0.58, 0.96, 0.76)
+		"seismic_cinder":
+			primary = Color(0.96, 0.46, 0.16)
+			secondary = Color(0.86, 0.70, 0.42)
+		"rime_squall":
+			primary = Color(0.55, 0.90, 1.0)
+			secondary = Color(0.75, 0.98, 0.88)
+		"storm_surge":
+			primary = Color(0.38, 0.78, 1.0)
+			secondary = Color(1.0, 0.90, 0.32)
 
 	var mat_a: StandardMaterial3D = _make_vfx_material(primary, 0.82, 1.85)
 	var mat_b: StandardMaterial3D = _make_vfx_material(secondary, 0.76, 1.45)
@@ -530,3 +553,113 @@ static func spawn_hazard_pulse(
 	radius: float = 2.4
 ) -> Node3D:
 	return spawn_shockwave_ring(parent, world_pos, color, radius)
+
+
+static func spawn_dodge_puff(
+	parent: Node,
+	world_pos: Vector3,
+	facing: Vector3,
+	color: Color = Color(0.94, 0.90, 0.82)
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_DodgePuff"
+	burst.duration = 0.26
+	burst.start_scale = Vector3.ONE * 0.55
+	burst.end_scale = Vector3.ONE * 1.25
+	burst.rise_speed = 0.35
+
+	var flat: Vector3 = Vector3(facing.x, 0.0, facing.z)
+	if flat.length_squared() < 0.001:
+		flat = Vector3.FORWARD
+	burst.rotation.y = atan2(-flat.x, -flat.z)
+
+	var mat: StandardMaterial3D = _make_vfx_material(color, 0.68, 0.35)
+	burst.register_material(mat)
+
+	for i: int in range(3):
+		var puff: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_sphere(0.18 - float(i) * 0.025, 6, 4),
+			mat,
+			"DustPuff_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		puff.position = Vector3((float(i) - 1.0) * 0.22, 0.22 + float(i % 2) * 0.08, 0.22 + float(i) * 0.14)
+		burst.add_child(puff)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_defeat_puff(
+	parent: Node,
+	world_pos: Vector3,
+	color: Color = Color(0.88, 0.82, 0.70)
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_DefeatPuff"
+	burst.duration = 0.40
+	burst.start_scale = Vector3.ONE * 0.50
+	burst.end_scale = Vector3.ONE * 1.40
+	burst.rise_speed = 0.65
+	burst.spin_speed = 2.8
+
+	var mat_puff: StandardMaterial3D = _make_vfx_material(color.lightened(0.25), 0.78, 0.45)
+	var mat_star: StandardMaterial3D = _make_vfx_material(Color(1.0, 0.90, 0.46), 0.90, 1.55)
+	burst.register_material(mat_puff)
+	burst.register_material(mat_star)
+
+	for i: int in range(5):
+		var angle: float = float(i) * (TAU / 5.0)
+		var puff: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_sphere(0.24, 6, 5),
+			mat_puff,
+			"DefeatPuff_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		puff.position = Vector3(cos(angle) * 0.36, 0.42 + float(i % 2) * 0.18, sin(angle) * 0.36)
+		burst.add_child(puff)
+
+	var star: MeshInstance3D = MeshFactory.make_mesh_instance(
+		MeshFactory.create_sphere(0.18, 6, 4),
+		mat_star,
+		"DefeatSparkle",
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+	star.position = Vector3(0.0, 0.65, 0.0)
+	burst.add_child(star)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_telegraph_ring(
+	parent: Node,
+	world_pos: Vector3,
+	color: Color = Color(1.0, 0.46, 0.24),
+	radius: float = 2.6,
+	duration: float = 0.55
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_TelegraphRing"
+	burst.duration = maxf(0.18, duration)
+	burst.start_scale = Vector3(0.45, 1.0, 0.45)
+	burst.end_scale = Vector3(1.0, 1.0, 1.0)
+
+	var mat: StandardMaterial3D = _make_vfx_material(color, 0.52, 1.25)
+	burst.register_material(mat)
+
+	var torus: TorusMesh = TorusMesh.new()
+	torus.inner_radius = maxf(0.35, radius * 0.84)
+	torus.outer_radius = radius
+	torus.rings = 20
+	torus.ring_segments = 6
+
+	var ring: MeshInstance3D = MeshFactory.make_mesh_instance(
+		torus,
+		mat,
+		"TelegraphGroundRing",
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+	ring.position = Vector3(0.0, 0.06, 0.0)
+	ring.scale = Vector3(1.0, 0.22, 1.0)
+	burst.add_child(ring)
+
+	return _attach_vfx(parent, burst, world_pos)

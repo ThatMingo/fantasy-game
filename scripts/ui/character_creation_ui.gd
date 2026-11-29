@@ -67,9 +67,16 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed("ui_cancel") and (_mode == Mode.STAT_REDISTRIBUTION or _mode == Mode.SPECIES_SHOP):
-		close_ui()
-		get_viewport().set_input_as_handled()
+	if event.is_action_pressed("ui_cancel"):
+		if _mode == Mode.STAT_REDISTRIBUTION or _mode == Mode.SPECIES_SHOP or (_mode == Mode.CREATION and _close_button != null and _close_button.visible):
+			close_ui()
+			get_viewport().set_input_as_handled()
+			return
+	if _mode == Mode.CREATION and not _slot_widgets.is_empty():
+		if event.is_action_pressed("ui_tab_next") or event.is_action_pressed("ui_tab_prev"):
+			if _start_button != null and not _start_button.disabled:
+				_start_button.grab_focus()
+				get_viewport().set_input_as_handled()
 
 
 func _get_autoload(autoload_name: String) -> Node:
@@ -175,7 +182,7 @@ func _clear_body() -> void:
 	_shop_species_buttons.clear()
 
 
-func open_creation(player_count: int = 1) -> void:
+func open_creation(player_count: int = 1, allow_cancel: bool = false) -> void:
 	_build_shell()
 	_mode = Mode.CREATION
 	var coop: Node = _get_autoload("CoopSession")
@@ -192,13 +199,14 @@ func open_creation(player_count: int = 1) -> void:
 	for btn: Button in _count_buttons:
 		btn.visible = true
 	_start_button.visible = true
-	_close_button.visible = false
+	_close_button.visible = allow_cancel
 
 	_build_creation_columns()
 	refresh_creation_ui()
 	visible = true
 	ControllerUIHelper.wire_scroll_containers_follow_focus(_body_container)
 	ControllerUIHelper.apply_focus_visuals_recursive(_main_panel)
+	ControllerUIHelper.grab_first_focus(_body_container)
 
 
 func _build_creation_columns() -> void:
@@ -377,6 +385,8 @@ func _build_creation_columns() -> void:
 			d.set_ready(not d.is_ready)
 			_refresh_column(slot)
 			_refresh_header_buttons()
+			if _start_button != null and not _start_button.disabled and is_inside_tree():
+				_start_button.grab_focus()
 		)
 		ready_btn.custom_minimum_size = Vector2(0, 34)
 		col_vbox.add_child(ready_btn)
@@ -433,6 +443,7 @@ func _refresh_column(slot: int) -> void:
 		var btn: Button = sp_buttons[sp_key] as Button
 		var selected: bool = (int(sp_key) == int(draft.species))
 		btn.disabled = locked
+		btn.focus_mode = Control.FOCUS_NONE if locked else Control.FOCUS_ALL
 		btn.modulate = Color(1.15, 1.05, 0.8) if selected else Color.WHITE
 		btn.text = ("* " + Terms.species_name(int(sp_key) as Terms.SpeciesId)) if selected else Terms.species_name(int(sp_key) as Terms.SpeciesId)
 
@@ -443,6 +454,7 @@ func _refresh_column(slot: int) -> void:
 		var base_txt: String = "%s (%s)" % [w_def.display_name, Terms.combat_category_name(w_def.combat_category)] if w_def != null else str(w_id)
 		var selected: bool = (str(w_id) == draft.weapon_id)
 		btn.disabled = locked
+		btn.focus_mode = Control.FOCUS_NONE if locked else Control.FOCUS_ALL
 		btn.modulate = Color(1.15, 1.05, 0.8) if selected else Color.WHITE
 		btn.text = ("* " + base_txt) if selected else base_txt
 
@@ -453,6 +465,7 @@ func _refresh_column(slot: int) -> void:
 		var compatible: bool = CharacterProgression.is_ability_selectable(draft.weapon_id, str(ab_id))
 		var selected: bool = (str(ab_id) == draft.active_ability_id) or (str(ab_id) == draft.passive_ability_id)
 		btn.disabled = locked or (not compatible)
+		btn.focus_mode = Control.FOCUS_NONE if btn.disabled else Control.FOCUS_ALL
 		if not compatible:
 			btn.modulate = COLOR_DISABLED_TINT
 			btn.text = "%s (Incompatible)" % (ab_def.display_name if ab_def != null else str(ab_id))

@@ -6,6 +6,7 @@ extends Node
 
 signal secret_discovered(player_id: int, secret_id: String, secret_data: Dictionary)
 signal zone_reentered(zone_id: Terms.ZoneId)
+signal interior_location_changed(player_id: int, building_id: String, building_label: String)
 
 const INTERIOR_X_THRESHOLD: float = 160.0
 
@@ -16,6 +17,8 @@ var secret_markers: Array[Dictionary] = []
 
 # player_id (int) -> Vector3
 var player_positions: Dictionary = {}
+var player_interior_buildings: Dictionary = {} # player_id (int) -> building_id (String)
+var player_interior_labels: Dictionary = {} # player_id (int) -> building_label (String)
 
 # Tracks whether any player is currently visiting a wild Zone, and whether the
 # entire party left since the previous visit (for leave/return enemy respawning).
@@ -88,6 +91,7 @@ func resolve_location(world_pos: Vector3) -> Dictionary:
 	if world_pos.x >= INTERIOR_X_THRESHOLD:
 		var interior_subzone: Terms.SubzoneId = Terms.SubzoneId.SUNLIT_PLAZA
 		var interior_building_id: String = ""
+		var interior_building_label: String = ""
 		var has_exterior: bool = false
 		var exterior_pos: Vector3 = Vector3.ZERO
 		for region: Dictionary in interior_regions:
@@ -100,6 +104,7 @@ func resolve_location(world_pos: Vector3) -> Dictionary:
 			):
 				interior_subzone = int(region.get("subzone_id", int(Terms.SubzoneId.SUNLIT_PLAZA))) as Terms.SubzoneId
 				interior_building_id = str(region.get("building_id", ""))
+				interior_building_label = str(region.get("building_label", ""))
 				if region.has("exterior_pos"):
 					has_exterior = true
 					exterior_pos = region.get("exterior_pos", Vector3.ZERO) as Vector3
@@ -109,6 +114,7 @@ func resolve_location(world_pos: Vector3) -> Dictionary:
 			"subzone_id": interior_subzone,
 			"is_interior": true,
 			"building_id": interior_building_id,
+			"building_label": interior_building_label,
 		}
 		if has_exterior:
 			result["exterior_pos"] = exterior_pos
@@ -193,8 +199,19 @@ func update_player_location(player_id: int, world_pos: Vector3) -> Dictionary:
 	var zone_id: Terms.ZoneId = resolved["zone_id"] as Terms.ZoneId
 	var subzone_id: Terms.SubzoneId = resolved["subzone_id"] as Terms.SubzoneId
 
+	var is_interior: bool = bool(resolved.get("is_interior", false))
+	var building_id: String = str(resolved.get("building_id", "")) if is_interior else ""
+	var building_label: String = str(resolved.get("building_label", "")) if is_interior else ""
+	var prev_building: String = str(player_interior_buildings.get(player_id, ""))
+	if is_interior:
+		player_interior_buildings[player_id] = building_id
+		player_interior_labels[player_id] = building_label
+	else:
+		player_interior_buildings.erase(player_id)
+		player_interior_labels.erase(player_id)
+
 	var map_pos: Vector3 = world_pos
-	if bool(resolved.get("is_interior", false)) and resolved.has("exterior_pos"):
+	if is_interior and resolved.has("exterior_pos"):
 		map_pos = resolved["exterior_pos"] as Vector3
 	player_positions[player_id] = map_pos
 
@@ -203,6 +220,8 @@ func update_player_location(player_id: int, world_pos: Vector3) -> Dictionary:
 	var ws: Node = _get_autoload("WorldState")
 	var profile: Variant = coop.call("get_player", player_id) if coop != null else null
 	if profile != null:
+		profile.set_meta("interior_building_id", building_id)
+		profile.set_meta("interior_label", building_label)
 		var discovered_zones: Array = profile.get("discovered_zones") as Array
 		var discovered_subzones: Array = profile.get("discovered_subzones") as Array
 		var display_name: String = str(profile.get("display_name"))
@@ -257,10 +276,34 @@ func update_player_location(player_id: int, world_pos: Vector3) -> Dictionary:
 
 	_update_zone_occupancy_and_respawns()
 
+	if prev_building != building_id:
+		interior_location_changed.emit(player_id, building_id, building_label)
+
 	if day_night_cycle != null:
 		day_night_cycle.set_target_zone_mood(compute_zone_mood_blend())
 
 	return resolved
+
+
+func get_player_interior_id(player_id: int) -> String:
+	return str(player_interior_buildings.get(player_id, ""))
+
+
+func get_player_interior_label(player_id: int) -> String:
+	return str(player_interior_labels.get(player_id, ""))
+
+
+func get_player_location_display(player_id: int) -> String:
+	var b_label: String = get_player_interior_label(player_id)
+	if not b_label.is_empty():
+		return "%s · %s" % [Terms.zone_name(Terms.ZoneId.MAIN_ZONE), b_label]
+	var coop: Node = _get_autoload("CoopSession")
+	var profile: Variant = coop.call("get_player", player_id) if coop != null else null
+	if profile != null:
+		var z_str: String = Terms.zone_name(int(profile.get("current_zone")) as Terms.ZoneId)
+		var sz_str: String = Terms.subzone_name(int(profile.get("current_subzone")) as Terms.SubzoneId)
+		return "%s · %s" % [z_str, sz_str] if not sz_str.is_empty() else z_str
+	return Terms.zone_name(Terms.ZoneId.MAIN_ZONE)
 
 
 func _fast_travel_id_for_subzone(subzone_id: Terms.SubzoneId) -> String:

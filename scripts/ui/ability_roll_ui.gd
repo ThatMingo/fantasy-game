@@ -509,7 +509,10 @@ func _apply_controller_focus() -> void:
 			var btn: Button = card["choose_button"] as Button
 			if panel.visible and btn != null and not btn.disabled:
 				btn.grab_focus()
-				btn.call_deferred("grab_focus")
+				(func() -> void:
+					if is_instance_valid(btn) and btn.is_inside_tree() and btn.is_visible_in_tree():
+						btn.grab_focus()
+				).call_deferred()
 				return
 		ControllerUIHelper.grab_first_focus(_main_panel)
 	else:
@@ -623,12 +626,24 @@ func _refresh_library_view(profile: Variant) -> void:
 		else:
 			passive_names.append("[%d] Empty" % [i + 1])
 
-	_equipped_summary_label.text = "Active (2): %s\nPassive (3): %s" % [
+	var syn_text: String = "None"
+	if active_ids.size() >= 2:
+		var syn: CombatTypes.SynergyDef = CombatTypes.find_synergy(str(active_ids[0]), str(active_ids[1]), false)
+		if syn != null:
+			syn_text = "✦ [%s+%s] %s" % [
+				ControllerUIHelper.get_prompt("ability_1"),
+				ControllerUIHelper.get_prompt("ability_2"),
+				syn.display_name,
+			]
+
+	_equipped_summary_label.text = "Active (2): %s\nPassive (3): %s\nSolo Synergy: %s" % [
 		", ".join(active_names),
 		", ".join(passive_names),
+		syn_text,
 	]
 
 	for child: Node in _library_list.get_children():
+		_library_list.remove_child(child)
 		child.queue_free()
 
 	AbilityRollSystem.sync_library_with_equipped(profile)
@@ -665,6 +680,7 @@ func _refresh_library_view(profile: Variant) -> void:
 			var btn: Button = Button.new()
 			btn.text = "Slot %d" % [slot_idx + 1]
 			btn.disabled = not in_main_zone
+			ControllerUIHelper.apply_focus_visuals(btn)
 			var captured_id: String = ab_id
 			var captured_slot: int = slot_idx
 			btn.pressed.connect(func() -> void:
@@ -690,6 +706,7 @@ func _show_swap_modal(profile: Variant, ability_id: String) -> void:
 	]
 
 	for child: Node in _swap_buttons_box.get_children():
+		_swap_buttons_box.remove_child(child)
 		child.queue_free()
 
 	var equipped_list: Array = (profile.get("passive_ability_ids") as Array) if def.is_passive else (profile.get("active_ability_ids") as Array)

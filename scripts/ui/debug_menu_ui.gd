@@ -5,6 +5,7 @@ extends CanvasLayer
 ## Teleport, Combat Spawner, World/Time presets, and Local Couch Play controls.
 
 signal ui_closed()
+signal open_character_creation_requested()
 signal teleport_requested(world_pos: Vector3)
 signal interior_teleport_requested(building_id: String)
 signal exit_interior_requested()
@@ -285,8 +286,12 @@ func _apply_controller_focus() -> void:
 
 	var content_focus: Control = ControllerUIHelper.grab_first_focus(_content_box)
 	if content_focus == null and _current_tab < _tab_buttons.size():
-		_tab_buttons[_current_tab].grab_focus()
-		_tab_buttons[_current_tab].call_deferred("grab_focus")
+		var tb: Button = _tab_buttons[_current_tab]
+		tb.grab_focus()
+		(func() -> void:
+			if is_instance_valid(tb) and tb.is_inside_tree() and tb.is_visible_in_tree():
+				tb.grab_focus()
+		).call_deferred()
 
 
 func _set_status(msg: String) -> void:
@@ -487,6 +492,27 @@ func _build_unlocks_tab() -> void:
 					if pt != null:
 						coop.call("record_personal_discovery", p.player_id, int(pt.get("zone_id")) as Terms.ZoneId, int(pt.get("subzone_id")) as Terms.SubzoneId, str(pt.get("id")))
 		_set_status("Unlocked all Fast Travel Points for all local players.")
+	)
+
+	var qa_grid: GridContainer = _add_section("Wave A Quick Actions")
+	_add_action_button(qa_grid, "Open Character Creation", func() -> void:
+		close_debug()
+		open_character_creation_requested.emit()
+	)
+	_add_action_button(qa_grid, "Equip Solo Synergy Pair", func() -> void:
+		for p: CoopSession.PlayerProfile in _get_local_profiles():
+			p.weapon_id = "ember_blade"
+			p.active_ability_ids = ["flame_arc", "whirl_dash"]
+			if not ("flame_arc" in p.ability_library):
+				p.ability_library.append("flame_arc")
+			if not ("whirl_dash" in p.ability_library):
+				p.ability_library.append("whirl_dash")
+		_set_status("Equipped Flame Arc + Whirl Dash (Ember Cyclone synergy) on Ember Blade.")
+	)
+	_add_action_button(qa_grid, "Spawn 2 Enemies in Front", func() -> void:
+		spawn_enemy_requested.emit("bandit_ferret", false)
+		spawn_enemy_requested.emit("bramble_slime", false)
+		_set_status("Spawned 2 combat enemies right in front of P1.")
 	)
 
 

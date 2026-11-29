@@ -6,6 +6,7 @@ extends CanvasLayer
 ## (High Contrast, UI Opacity, Color Vision) settings.
 
 signal open_character_requested()
+signal open_new_character_requested()
 signal open_abilities_requested()
 signal open_inventory_requested()
 signal open_map_requested()
@@ -27,6 +28,8 @@ const COLOR_HC_BORDER: Color = Color(1.0, 0.94, 0.32, 1.0)
 
 var _camera_rig: CouchCameraRig = null
 var _settings_ui_ref: Node = null
+var _interior_manager_ref: Node = null
+var _ability_runners_ref: Dictionary = {}
 
 var _root_control: Control
 var _damage_layer: Control
@@ -114,6 +117,28 @@ func get_camera_rig() -> CouchCameraRig:
 
 func set_settings_ui(settings_ui: Node) -> void:
 	_settings_ui_ref = settings_ui
+
+
+func set_interior_manager(mgr: Node) -> void:
+	_interior_manager_ref = mgr
+	if mgr != null:
+		if mgr.has_signal("building_entered") and not mgr.is_connected("building_entered", _on_interior_building_entered):
+			mgr.connect("building_entered", _on_interior_building_entered)
+		if mgr.has_signal("building_exited") and not mgr.is_connected("building_exited", _on_interior_building_exited):
+			mgr.connect("building_exited", _on_interior_building_exited)
+	_update_zone_header()
+
+
+func _on_interior_building_entered(_building_id: String, _label: String) -> void:
+	_update_zone_header()
+
+
+func _on_interior_building_exited(_building_id: String) -> void:
+	_update_zone_header()
+
+
+func set_ability_runners(runners: Dictionary) -> void:
+	_ability_runners_ref = runners
 
 
 func get_visible_player_card_count() -> int:
@@ -504,6 +529,13 @@ func _build_player_card(slot_index: int) -> Dictionary:
 	ab2_lbl.add_theme_color_override("font_color", COLOR_MUTED_CREAM)
 	ab_row.add_child(ab2_lbl)
 
+	var synergy_lbl: Label = Label.new()
+	synergy_lbl.text = ""
+	synergy_lbl.visible = false
+	synergy_lbl.add_theme_font_size_override("font_size", 10)
+	synergy_lbl.add_theme_color_override("font_color", COLOR_GOLD)
+	vbox.add_child(synergy_lbl)
+
 	return {
 		"card": card,
 		"species_panel": species_panel,
@@ -523,6 +555,7 @@ func _build_player_card(slot_index: int) -> Dictionary:
 		"ab1_label": ab1_lbl,
 		"ab2_label": ab2_lbl,
 		"ab_row": ab_row,
+		"synergy_label": synergy_lbl,
 	}
 
 
@@ -944,7 +977,8 @@ func _build_pause_overlay() -> void:
 
 	_pause_focus_controls.clear()
 	var menu_buttons: Array[Array] = [
-		["Character Creation / Stats", func() -> void: open_character_requested.emit()],
+		["Character / Stats", func() -> void: open_character_requested.emit()],
+		["New Character (Creation)", func() -> void: open_new_character_requested.emit()],
 		["Abilities / Roll", func() -> void: open_abilities_requested.emit()],
 		["Inventory & Gear", func() -> void: open_inventory_requested.emit()],
 		["Zone / World Map", func() -> void: open_map_requested.emit()],
@@ -1157,20 +1191,55 @@ func _update_player_cards() -> void:
 
 		var ab1_lbl: Label = card_dict["ab1_label"] as Label
 		var ab2_lbl: Label = card_dict["ab2_label"] as Label
+		var synergy_lbl: Label = card_dict.get("synergy_label") as Label
 		var ab1_prompt: String = ControllerUIHelper.get_prompt("ability_1")
 		var ab2_prompt: String = ControllerUIHelper.get_prompt("ability_2")
 		var ab1_key: String = "[%s]" % ab1_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "[U]"
 		var ab2_key: String = "[%s]" % ab2_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "[O]"
+		var runner: Variant = _ability_runners_ref.get(p.player_id, null)
+
 		if p.active_ability_ids.size() >= 1:
-			var ab1: CombatTypes.AbilityDef = CombatTypes.get_ability(p.active_ability_ids[0])
-			ab1_lbl.text = "%s %s" % [ab1_key, ab1.display_name if ab1 != null else p.active_ability_ids[0]]
+			var ab1_id: String = p.active_ability_ids[0]
+			var ab1: CombatTypes.AbilityDef = CombatTypes.get_ability(ab1_id)
+			var ab1_name: String = ab1.display_name if ab1 != null else ab1_id
+			var cd1: float = float(runner.call("get_cooldown_remaining", ab1_id)) if (runner != null and is_instance_valid(runner) and runner.has_method("get_cooldown_remaining")) else 0.0
+			if cd1 > 0.05:
+				ab1_lbl.text = "%s %s (%.1fs)" % [ab1_key, ab1_name, cd1]
+				ab1_lbl.add_theme_color_override("font_color", Color(0.95, 0.72, 0.42))
+			else:
+				ab1_lbl.text = "%s %s" % [ab1_key, ab1_name]
+				ab1_lbl.add_theme_color_override("font_color", COLOR_CREAM)
 		else:
 			ab1_lbl.text = ab1_key + " —"
+			ab1_lbl.add_theme_color_override("font_color", COLOR_MUTED_CREAM)
+
 		if p.active_ability_ids.size() >= 2:
-			var ab2: CombatTypes.AbilityDef = CombatTypes.get_ability(p.active_ability_ids[1])
-			ab2_lbl.text = "%s %s" % [ab2_key, ab2.display_name if ab2 != null else p.active_ability_ids[1]]
+			var ab2_id: String = p.active_ability_ids[1]
+			var ab2: CombatTypes.AbilityDef = CombatTypes.get_ability(ab2_id)
+			var ab2_name: String = ab2.display_name if ab2 != null else ab2_id
+			var cd2: float = float(runner.call("get_cooldown_remaining", ab2_id)) if (runner != null and is_instance_valid(runner) and runner.has_method("get_cooldown_remaining")) else 0.0
+			if cd2 > 0.05:
+				ab2_lbl.text = "%s %s (%.1fs)" % [ab2_key, ab2_name, cd2]
+				ab2_lbl.add_theme_color_override("font_color", Color(0.95, 0.72, 0.42))
+			else:
+				ab2_lbl.text = "%s %s" % [ab2_key, ab2_name]
+				ab2_lbl.add_theme_color_override("font_color", COLOR_CREAM)
 		else:
 			ab2_lbl.text = ab2_key + " —"
+			ab2_lbl.add_theme_color_override("font_color", COLOR_MUTED_CREAM)
+
+		if synergy_lbl != null:
+			if p.active_ability_ids.size() >= 2:
+				var syn: CombatTypes.SynergyDef = CombatTypes.find_synergy(p.active_ability_ids[0], p.active_ability_ids[1], false)
+				if syn != null:
+					var s_k1: String = ab1_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "U"
+					var s_k2: String = ab2_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "O"
+					synergy_lbl.text = "✦ [%s+%s] %s" % [s_k1, s_k2, syn.display_name]
+					synergy_lbl.visible = true
+				else:
+					synergy_lbl.visible = false
+			else:
+				synergy_lbl.visible = false
 
 	if any_downed and SettingsManager.screen_edge_warnings:
 		show_edge_warning("⚠ Party Member Downed — Approach & Hold %s!" % ControllerUIHelper.get_prompt("interact"))
@@ -1204,7 +1273,17 @@ func _update_zone_header() -> void:
 	var p0: CoopSession.PlayerProfile = locals[0]
 	var z_str: String = Terms.zone_name(p0.current_zone)
 	var sz_str: String = Terms.subzone_name(p0.current_subzone)
-	_zone_label.text = "%s · %s" % [z_str, sz_str] if not sz_str.is_empty() else z_str
+	var loc_display: String = ""
+	if _interior_manager_ref != null and _interior_manager_ref.has_method("get_current_location_display"):
+		loc_display = str(_interior_manager_ref.call("get_current_location_display"))
+	if loc_display.is_empty():
+		var interior_lbl: String = str(p0.get_meta("interior_label", ""))
+		if not interior_lbl.is_empty():
+			loc_display = "%s · %s" % [z_str, interior_lbl]
+	if not loc_display.is_empty():
+		_zone_label.text = loc_display
+	else:
+		_zone_label.text = "%s · %s" % [z_str, sz_str] if not sz_str.is_empty() else z_str
 
 	if _subquest_label != null:
 		if p0.active_quests.is_empty():

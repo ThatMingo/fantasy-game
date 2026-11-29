@@ -75,7 +75,14 @@ func setup(
 	_anchor_screen_pos = p_screen_fallback
 	_jitter_x = randf_range(-14.0, 14.0)
 
-	var font_size: int = 28 if p_is_crit else 19
+	var size_mult: float = 1.0
+	match SettingsManager.damage_number_size:
+		0:
+			size_mult = 0.82
+		2:
+			size_mult = 1.24
+
+	var font_size: int = int(roundf((29.0 if p_is_crit else 19.0) * size_mult))
 	var display_text: String = p_text
 	if p_is_crit:
 		display_text = "★ " + p_text + "!"
@@ -84,19 +91,50 @@ func setup(
 	_label.add_theme_font_size_override("font_size", font_size)
 	_label.add_theme_color_override("font_color", p_color)
 	_label.add_theme_color_override("font_outline_color", Color(0.10, 0.07, 0.05, 0.96))
-	_label.add_theme_constant_override("outline_size", 5 if p_is_crit else 4)
+	_label.add_theme_constant_override("outline_size", 6 if p_is_crit else 4)
 
 	if p_is_crit or not p_emphasis_tag.is_empty():
 		_badge_label.visible = true
-		_badge_label.text = "CRIT!" if p_is_crit else p_emphasis_tag
-		_badge_label.add_theme_font_size_override("font_size", 13 if p_is_crit else 12)
-		_badge_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42) if p_is_crit else p_color.lightened(0.25))
+		var badge_txt: String = p_emphasis_tag
+		if p_is_crit:
+			badge_txt = ("CRIT · " + p_emphasis_tag + "!") if not p_emphasis_tag.is_empty() else "CRIT!"
+		_badge_label.text = badge_txt
+		_badge_label.add_theme_font_size_override("font_size", int(roundf((14.0 if p_is_crit else 11.0) * size_mult)))
+		_badge_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42) if p_is_crit else p_color.lightened(0.28))
 		_badge_label.add_theme_color_override("font_outline_color", Color(0.10, 0.07, 0.05, 0.96))
 		_badge_label.add_theme_constant_override("outline_size", 4)
 	else:
 		_badge_label.visible = false
 
 	_update_screen_position(0.0)
+
+
+static func _damage_type_tag(dt: Terms.DamageType) -> String:
+	match dt:
+		Terms.DamageType.FIRE:
+			return "FIRE"
+		Terms.DamageType.WATER:
+			return "WATER"
+		Terms.DamageType.ICE:
+			return "ICE"
+		Terms.DamageType.EARTH:
+			return "EARTH"
+		Terms.DamageType.WIND:
+			return "WIND"
+		Terms.DamageType.LIGHTNING:
+			return "BOLT"
+	return ""
+
+
+static func _resolve_damage_color(dt: Terms.DamageType, is_healing: bool) -> Color:
+	if is_healing:
+		if SettingsManager.damage_number_use_custom_colors and SettingsManager.damage_number_custom_colors.has("healing"):
+			return SettingsManager.damage_number_custom_colors["healing"] as Color
+		return Terms.healing_color()
+	var key: String = Terms.damage_type_name(dt).to_lower()
+	if SettingsManager.damage_number_use_custom_colors and SettingsManager.damage_number_custom_colors.has(key):
+		return SettingsManager.damage_number_custom_colors[key] as Color
+	return Terms.damage_type_color(dt)
 
 
 func setup_from_result(
@@ -116,12 +154,13 @@ func setup_from_result(
 		return false
 
 	var text: String = str(maxi(1, int(round(result.final_amount))))
-	var color: Color = Terms.damage_type_color(result.damage_type)
-	var tag: String = ""
+	var color: Color = _resolve_damage_color(result.damage_type, result.is_healing)
+	var tag: String = _damage_type_tag(result.damage_type)
 
 	if result.was_evaded:
 		text = "EVADE"
 		color = Color(0.84, 0.88, 0.94)
+		tag = ""
 	elif result.was_parried:
 		text = "PARRY!"
 		color = Color(1.0, 0.88, 0.34)
@@ -129,9 +168,10 @@ func setup_from_result(
 	elif result.was_blocked:
 		text = "BLOCK " + str(int(round(result.final_amount)))
 		color = Color(0.76, 0.82, 0.90)
+		tag = "GUARD"
 	elif result.is_healing:
 		text = "+" + str(maxi(1, int(round(result.final_amount))))
-		color = Terms.healing_color()
+		tag = "HEAL"
 
 	setup(text, color, is_crit, world_pos, p_camera_rig, p_player_index, Vector2(640.0, 360.0), tag)
 	return true
@@ -156,16 +196,20 @@ func _update_screen_position(progress: float) -> void:
 		visible = true
 		base_pos = proj.get("screen_pos", base_pos) as Vector2
 
-	var eased_lift: float = (1.0 - pow(1.0 - progress, 2.0)) * FLOAT_HEIGHT_PX
+	var animated: bool = SettingsManager.damage_number_animated
+	var eased_lift: float = ((1.0 - pow(1.0 - progress, 2.0)) * FLOAT_HEIGHT_PX) if animated else 14.0
 	var pop_scale: float = 1.0
-	if _is_crit:
-		if progress < 0.16:
-			pop_scale = lerpf(1.45, 1.15, progress / 0.16)
+	if animated:
+		if _is_crit:
+			if progress < 0.16:
+				pop_scale = lerpf(1.48, 1.16, progress / 0.16)
+			else:
+				pop_scale = lerpf(1.16, 0.96, (progress - 0.16) / 0.84)
 		else:
-			pop_scale = lerpf(1.15, 0.96, (progress - 0.16) / 0.84)
-	else:
-		if progress < 0.14:
-			pop_scale = lerpf(1.18, 1.0, progress / 0.14)
+			if progress < 0.14:
+				pop_scale = lerpf(1.20, 1.0, progress / 0.14)
+	elif _is_crit:
+		pop_scale = 1.15
 
 	scale = Vector2(pop_scale, pop_scale)
 	var fade_alpha: float = 1.0

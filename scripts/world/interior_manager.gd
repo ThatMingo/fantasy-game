@@ -314,6 +314,7 @@ func _register_zone_manager_regions() -> void:
 		var reg: Dictionary = (reg_v as Dictionary).duplicate(true)
 		var bid: String = str(reg.get("building_id", ""))
 		var door_info: Dictionary = _door_defs.get(bid, {}) as Dictionary
+		reg["building_label"] = get_building_label(bid)
 		if door_info.has("exit_pos"):
 			reg["exterior_pos"] = door_info["exit_pos"]
 		elif door_info.has("door_pos"):
@@ -434,6 +435,18 @@ func get_building_label(building_id: String) -> String:
 
 func get_current_building_id() -> String:
 	return _current_building_id
+
+
+func get_current_building_label() -> String:
+	if _current_building_id.is_empty():
+		return ""
+	return get_building_label(_current_building_id)
+
+
+func get_current_location_display() -> String:
+	if _current_building_id.is_empty():
+		return ""
+	return "%s · %s" % [Terms.zone_name(Terms.ZoneId.MAIN_ZONE), get_current_building_label()]
 
 
 func get_interior_interactable_spawns() -> Array[Dictionary]:

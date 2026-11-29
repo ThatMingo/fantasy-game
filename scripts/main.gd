@@ -252,6 +252,7 @@ func _attach_ui_overlays() -> void:
 	inventory_shop_ui.name = "InventoryShopUI"
 	add_child(inventory_shop_ui)
 	inventory_shop_ui.set_managers(inventory_manager, merchant_system)
+	inventory_shop_ui.set_drop_position_getter(_get_player_drop_position)
 
 	dialogue_ui = DialogueUI.new()
 	dialogue_ui.name = "DialogueUI"
@@ -291,6 +292,8 @@ func _attach_ui_overlays() -> void:
 	})
 	if not debug_menu_ui.ui_closed.is_connected(_on_any_modal_closed):
 		debug_menu_ui.ui_closed.connect(_on_any_modal_closed)
+	if not debug_menu_ui.open_character_creation_requested.is_connected(_on_hud_open_new_character):
+		debug_menu_ui.open_character_creation_requested.connect(_on_hud_open_new_character)
 	if not debug_menu_ui.teleport_requested.is_connected(_on_debug_teleport_requested):
 		debug_menu_ui.teleport_requested.connect(_on_debug_teleport_requested)
 	if not debug_menu_ui.interior_teleport_requested.is_connected(_on_debug_interior_teleport_requested):
@@ -308,23 +311,41 @@ func _attach_ui_overlays() -> void:
 
 	if not character_creation_ui.ui_closed.is_connected(_on_any_modal_closed):
 		character_creation_ui.ui_closed.connect(_on_any_modal_closed)
+	if not character_creation_ui.creation_completed.is_connected(_on_character_creation_completed):
+		character_creation_ui.creation_completed.connect(_on_character_creation_completed)
+	if not character_creation_ui.species_changed.is_connected(_on_character_species_changed):
+		character_creation_ui.species_changed.connect(_on_character_species_changed)
+	if not character_creation_ui.stat_redistribution_applied.is_connected(_on_character_stats_updated):
+		character_creation_ui.stat_redistribution_applied.connect(_on_character_stats_updated)
 	if not ability_roll_ui.ui_closed.is_connected(_on_ability_ui_closed):
 		ability_roll_ui.ui_closed.connect(_on_ability_ui_closed)
+	if not ability_roll_ui.ability_chosen.is_connected(_on_ability_chosen):
+		ability_roll_ui.ability_chosen.connect(_on_ability_chosen)
+	if not ability_roll_ui.ability_equipped.is_connected(_on_ability_loadout_changed):
+		ability_roll_ui.ability_equipped.connect(_on_ability_loadout_changed)
 	if not inventory_shop_ui.ui_closed.is_connected(_on_any_modal_closed):
 		inventory_shop_ui.ui_closed.connect(_on_any_modal_closed)
+	if not inventory_shop_ui.item_action_performed.is_connected(_on_inventory_item_action):
+		inventory_shop_ui.item_action_performed.connect(_on_inventory_item_action)
 	if not dialogue_ui.dialogue_completed.is_connected(_on_any_modal_closed):
 		dialogue_ui.dialogue_completed.connect(_on_any_modal_closed)
 	if not map_ui.map_closed.is_connected(_on_map_ui_closed):
 		map_ui.map_closed.connect(_on_map_ui_closed)
 	if not life_systems_ui.ui_closed.is_connected(_on_any_modal_closed):
 		life_systems_ui.ui_closed.connect(_on_any_modal_closed)
+	if not life_systems_ui.action_performed.is_connected(_on_life_system_action):
+		life_systems_ui.action_performed.connect(_on_life_system_action)
 	if not settings_ui.ui_closed.is_connected(_on_any_modal_closed):
 		settings_ui.ui_closed.connect(_on_any_modal_closed)
 
 	if hud != null:
 		hud.set_settings_ui(settings_ui)
+		hud.set_interior_manager(interior_manager)
+		hud.set_ability_runners(ability_runners)
 		if not hud.open_character_requested.is_connected(_on_hud_open_character):
 			hud.open_character_requested.connect(_on_hud_open_character)
+		if not hud.open_new_character_requested.is_connected(_on_hud_open_new_character):
+			hud.open_new_character_requested.connect(_on_hud_open_new_character)
 		if not hud.open_abilities_requested.is_connected(_on_hud_open_abilities):
 			hud.open_abilities_requested.connect(_on_hud_open_abilities)
 		if not hud.open_inventory_requested.is_connected(_on_hud_open_inventory):
@@ -582,6 +603,8 @@ func _spawn_players(spawns: Array[Vector3]) -> void:
 		actor_map[player.actor_id] = player
 		player_nodes.append(player)
 		zone_manager.update_player_location(profile.player_id, player.global_position)
+	if hud != null:
+		hud.set_ability_runners(ability_runners)
 
 
 func _connect_global_events() -> void:
@@ -952,7 +975,10 @@ func _on_interactable_interacted(interactable: Node3D, player: PlayerCharacter) 
 				character_creation_ui.open_species_shop(pid)
 		"crafting_anvil":
 			if life_systems_ui != null:
-				life_systems_ui.open_ui(prof, 0, cur_zone)
+				var spec: Dictionary = interactable.get_meta("spec", {}) as Dictionary
+				var meta: Dictionary = spec.get("metadata", {}) as Dictionary
+				var ws: String = str(meta.get("workshop", ""))
+				life_systems_ui.open_ui(prof, 0, cur_zone, ws)
 		"stitching_counter":
 			if life_systems_ui != null:
 				life_systems_ui.open_ui(prof, 1, cur_zone)
@@ -987,8 +1013,11 @@ func _on_interactable_interacted(interactable: Node3D, player: PlayerCharacter) 
 					)
 
 
-func _on_item_dropped(drop_id: String, item_data: Dictionary, world_position: Vector3, _dropper_id: int) -> void:
-	_spawn_dropped_item(drop_id, item_data, world_position)
+func _on_item_dropped(drop_id: String, item_data: Dictionary, world_position: Vector3, dropper_id: int) -> void:
+	var resolved_pos: Vector3 = world_position
+	if resolved_pos == Vector3.ZERO:
+		resolved_pos = _get_player_drop_position(dropper_id)
+	_spawn_dropped_item(drop_id, item_data, resolved_pos)
 
 
 func _spawn_dropped_item(drop_id: String, item_data: Dictionary, world_position: Vector3) -> void:
@@ -997,6 +1026,12 @@ func _spawn_dropped_item(drop_id: String, item_data: Dictionary, world_position:
 	drop_node.position = Vector3(world_position.x, maxf(0.0, world_position.y), world_position.z)
 	drops_container.add_child(drop_node)
 	drop_node.configure("dropped_item", drop_id, item_data)
+	drop_node.interacted.connect(func(node_ref: Node3D, _picker: PlayerCharacter) -> void:
+		WorldState.active_drops.erase(drop_id)
+		interactable_nodes.erase(node_ref)
+		if hud != null:
+			hud.refresh_hud()
+	)
 	interactable_nodes.append(drop_node)
 
 
@@ -1053,7 +1088,86 @@ func _on_hud_open_character() -> void:
 	if p0 != null and p0.current_zone == Terms.ZoneId.MAIN_ZONE:
 		character_creation_ui.open_stat_redistribution(0)
 	else:
-		character_creation_ui.open_creation(CoopSession.get_player_count())
+		character_creation_ui.open_creation(CoopSession.get_player_count(), true)
+
+
+func _on_hud_open_new_character() -> void:
+	if character_creation_ui == null:
+		return
+	character_creation_ui.open_creation(CoopSession.get_player_count(), true)
+
+
+func _get_player_drop_position(player_id: int) -> Vector3:
+	var p_node: PlayerCharacter = get_player_node(player_id)
+	if p_node != null and is_instance_valid(p_node):
+		var f: Vector3 = p_node.get_facing_dir()
+		if f.length_squared() < 0.01:
+			f = Vector3(0.0, 0.0, -1.0)
+		return p_node.global_position + f * 0.9
+	return Vector3(-2.0, 0.2, -1.0)
+
+
+func _on_character_creation_completed(_created: Array = []) -> void:
+	var prev_positions: Dictionary = {}
+	for p: PlayerCharacter in player_nodes:
+		if is_instance_valid(p):
+			prev_positions[p.player_id] = p.global_position
+			actor_map.erase(p.actor_id)
+			_player_hitboxes.erase(p.player_id)
+			ability_runners.erase(p.player_id)
+			p.queue_free()
+	player_nodes.clear()
+
+	var profiles: Array[CoopSession.PlayerProfile] = CoopSession.get_all_players()
+	var spawns: Array[Vector3] = []
+	for i: int in range(profiles.size()):
+		var prof: CoopSession.PlayerProfile = profiles[i]
+		housing_system.ensure_starting_home(prof)
+		if prev_positions.has(prof.player_id):
+			spawns.append(prev_positions[prof.player_id] as Vector3)
+		else:
+			spawns.append(Vector3(-2.0 + float(i) * 2.2, 0.2, -2.0))
+	_spawn_players(spawns)
+	sync_camera_targets()
+	if hud != null:
+		hud.refresh_hud()
+
+
+func _on_character_species_changed(player_id: int, _species_id: int) -> void:
+	var p_node: PlayerCharacter = get_player_node(player_id)
+	if p_node != null and is_instance_valid(p_node):
+		p_node.setup(player_id)
+	if hud != null:
+		hud.refresh_hud()
+
+
+func _on_character_stats_updated(_player_id: int) -> void:
+	if hud != null:
+		hud.refresh_hud()
+
+
+func _on_inventory_item_action(action_name: String, _details: Dictionary = {}) -> void:
+	if action_name in ["equip", "unequip", "buy_gear", "upgrade", "sell", "scrap"]:
+		for p_node: PlayerCharacter in player_nodes:
+			if is_instance_valid(p_node) and p_node.profile != null:
+				p_node.set_weapon(p_node.profile.weapon_id)
+	if hud != null:
+		hud.refresh_hud()
+
+
+func _on_ability_chosen(_player_id: int, _ability_id: String, _result: Dictionary = {}) -> void:
+	if hud != null:
+		hud.refresh_hud()
+
+
+func _on_ability_loadout_changed(_player_id: int, _ability_id: String, _slot: int = 0) -> void:
+	if hud != null:
+		hud.refresh_hud()
+
+
+func _on_life_system_action(_action_name: String, _result: Dictionary = {}) -> void:
+	if hud != null:
+		hud.refresh_hud()
 
 
 func _on_hud_open_abilities() -> void:
@@ -1214,7 +1328,12 @@ func _on_debug_exit_interior_requested() -> void:
 func _on_debug_spawn_enemy(enemy_type: String, is_elite: bool) -> void:
 	var anchor: Vector3 = Vector3(0.0, 0.2, 2.0)
 	if not player_nodes.is_empty() and is_instance_valid(player_nodes[0]):
-		anchor = player_nodes[0].global_position + Vector3(2.8, 0.0, 1.8)
+		var p0: PlayerCharacter = player_nodes[0]
+		var f_dir: Vector3 = p0.get_facing_dir()
+		if f_dir.length_squared() < 0.01:
+			f_dir = Vector3(0.0, 0.0, -1.0)
+		var side: Vector3 = Vector3(-f_dir.z, 0.0, f_dir.x) * float((_debug_enemies.size() % 3) - 1) * 1.4
+		anchor = p0.global_position + f_dir * 3.5 + side
 	var enemy: EnemyBase = EnemyBase.new()
 	var e_id: String = "debug_%s_%d" % [enemy_type, Time.get_ticks_msec()]
 	enemy.name = "DebugEnemy_" + e_id

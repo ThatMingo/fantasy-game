@@ -49,6 +49,8 @@ var _selected_guild_filter: Terms.GuildId = Terms.GuildId.NONE
 var _current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
 var _is_open: bool = false
 var _status_message: String = ""
+var _preserve_focus_on_refresh: bool = false
+var _last_focus_idx: int = 0
 
 var _root: Control
 var _backdrop: ColorRect
@@ -161,7 +163,8 @@ func get_status_message() -> String:
 func open_ui(
 	profile: RefCounted = null,
 	initial_tab: int = TabIndex.CRAFTING,
-	current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
+	current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE,
+	initial_workshop: String = ""
 ) -> void:
 	_active_profile = profile
 	if _active_profile == null:
@@ -174,13 +177,34 @@ func open_ui(
 		housing_system.ensure_starting_home(_active_profile)
 	_current_tab = clampi(initial_tab, TabIndex.CRAFTING, TabIndex.TRAINING_STATS)
 	_current_zone = current_zone
+	if initial_workshop in CraftingSystem.WORKSHOPS:
+		_selected_workshop = initial_workshop
 	_status_message = ""
+	_preserve_focus_on_refresh = false
+	_last_focus_idx = 0
 	_is_open = true
 	visible = true
 	if is_node_ready():
 		refresh_ui()
-		if _current_tab < _tab_buttons.size() and is_inside_tree():
-			_tab_buttons[_current_tab].grab_focus()
+
+
+func select_workshop(workshop_id: String) -> void:
+	if workshop_id in CraftingSystem.WORKSHOPS:
+		_selected_workshop = workshop_id
+		if is_node_ready() and _is_open:
+			refresh_ui()
+
+
+func _refresh_preserving_focus() -> void:
+	_preserve_focus_on_refresh = true
+	if is_inside_tree() and _content_box != null:
+		var focus_owner: Control = get_viewport().gui_get_focus_owner()
+		if focus_owner != null:
+			var focusables: Array[Control] = ControllerUIHelper.find_focusables(_content_box)
+			var idx: int = focusables.find(focus_owner)
+			if idx >= 0:
+				_last_focus_idx = idx
+	refresh_ui()
 
 
 func close_ui() -> void:
@@ -353,10 +377,25 @@ func _apply_controller_focus() -> void:
 	for tb: Button in _tab_buttons:
 		tab_controls.append(tb)
 	ControllerUIHelper.wire_focus_chain(tab_controls, ControllerUIHelper.should_wrap_focus(), false)
-	var content_focus: Control = ControllerUIHelper.grab_first_focus(_content_box)
-	if content_focus == null and _current_tab < _tab_buttons.size():
-		_tab_buttons[_current_tab].grab_focus()
-		_tab_buttons[_current_tab].call_deferred("grab_focus")
+	var focusables: Array[Control] = ControllerUIHelper.find_focusables(_content_box)
+	if not focusables.is_empty():
+		var target_idx: int = clampi(_last_focus_idx, 0, focusables.size() - 1) if _preserve_focus_on_refresh else 0
+		_preserve_focus_on_refresh = false
+		var target: Control = focusables[target_idx]
+		target.grab_focus()
+		(func() -> void:
+			if is_instance_valid(target) and target.is_inside_tree() and target.is_visible_in_tree():
+				target.grab_focus()
+		).call_deferred()
+		return
+	_preserve_focus_on_refresh = false
+	if _current_tab < _tab_buttons.size():
+		var tb: Button = _tab_buttons[_current_tab]
+		tb.grab_focus()
+		(func() -> void:
+			if is_instance_valid(tb) and tb.is_inside_tree() and tb.is_visible_in_tree():
+				tb.grab_focus()
+		).call_deferred()
 
 
 func _build_crafting_tab() -> void:
@@ -421,20 +460,21 @@ func _build_crafting_tab() -> void:
 				var res: Dictionary = crafting_system.learn_recipe(_active_profile, rec.id)
 				_status_message = "Learned %s (character-bound)." % rec.display_name if bool(res.get("success", false)) else str(res.get("reason", "failed"))
 				action_performed.emit("learn_recipe", res)
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(learn_btn)
 		else:
 			var craft_btn: Button = Button.new()
-			craft_btn.text = "Craft"
-			craft_btn.focus_mode = Control.FOCUS_ALL
 			var check: Dictionary = crafting_system.can_craft(_active_profile, rec.id, _selected_workshop, _current_zone)
-			craft_btn.disabled = not bool(check.get("can_craft", false))
+			var can_do: bool = bool(check.get("can_craft", false))
+			craft_btn.text = "Craft" if can_do else "Need Mats"
+			craft_btn.focus_mode = Control.FOCUS_NONE if not can_do else Control.FOCUS_ALL
+			craft_btn.disabled = not can_do
 			craft_btn.pressed.connect(func() -> void:
 				var res: Dictionary = crafting_system.craft_recipe(_active_profile, rec.id, _selected_workshop, _current_zone)
-				_status_message = "Crafted %s!" % rec.display_name if bool(res.get("success", false)) else str(res.get("reason", "failed"))
+				_status_message = "Crafted %s! Added to Bag." % rec.display_name if bool(res.get("success", false)) else str(res.get("reason", "failed"))
 				action_performed.emit("craft_recipe", res)
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(craft_btn)
 

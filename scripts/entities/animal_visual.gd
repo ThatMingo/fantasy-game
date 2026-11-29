@@ -67,6 +67,7 @@ var _attack_combo_step: int = 1
 var _dodge_timer: float = 0.0
 var _dodge_duration: float = 0.26
 var _hurt_timer: float = 0.0
+var _parry_timer: float = 0.0
 var _wave_timer: float = 0.0
 var _telegraph_active: bool = false
 var _telegraph_color: Color = Color(1.0, 0.72, 0.22)
@@ -767,11 +768,18 @@ func play_attack(combo_step: int = 1) -> void:
 		var clip: String = "attack-melee-right"
 		if current_weapon_category == int(Terms.WeaponCategory.BOW) or current_weapon_category == int(Terms.WeaponCategory.CROSSBOW):
 			clip = "holding-right-shoot"
+		elif current_weapon_category in [int(Terms.WeaponCategory.STAFF), int(Terms.WeaponCategory.WAND), int(Terms.WeaponCategory.GRIMOIRE)]:
+			if _attack_combo_step == 2 and _anim_player.has_animation("interact-left"):
+				clip = "interact-left"
+			elif _anim_player.has_animation("interact-right"):
+				clip = "interact-right"
 		elif _attack_combo_step == 2 and _anim_player.has_animation("attack-melee-left"):
 			clip = "attack-melee-left"
+		elif _attack_combo_step == 3 and _anim_player.has_animation("attack-kick-right"):
+			clip = "attack-kick-right"
 		if _anim_player.has_animation(clip):
 			_anim_player.stop()
-			_anim_player.play(clip, 0.05, 1.45)
+			_anim_player.play(clip, 0.04, 1.55)
 			_current_anim = clip
 
 
@@ -783,19 +791,27 @@ func play_heavy_attack() -> void:
 		var clip: String = "attack-kick-right" if _anim_player.has_animation("attack-kick-right") else "attack-melee-right"
 		if _anim_player.has_animation(clip):
 			_anim_player.stop()
-			_anim_player.play(clip, 0.05, 1.15)
+			_anim_player.play(clip, 0.04, 1.15)
 			_current_anim = clip
 
 
 func play_dodge() -> void:
 	_dodge_timer = _dodge_duration
 	if _anim_player != null and _anim_player.has_animation("jump"):
-		_anim_player.play("jump", 0.05, 1.5)
+		_anim_player.play("jump", 0.04, 1.55)
 		_current_anim = "jump"
 
 
 func play_hurt() -> void:
 	_hurt_timer = 0.22
+
+
+func play_parry() -> void:
+	_parry_timer = 0.28
+	if _anim_player != null and _anim_player.has_animation("interact-left"):
+		_anim_player.stop()
+		_anim_player.play("interact-left", 0.04, 1.5)
+		_current_anim = "interact-left"
 
 
 func play_interact_wave() -> void:
@@ -825,6 +841,7 @@ func update_animation(delta: float, state: Dictionary) -> void:
 	_attack_timer = maxf(0.0, _attack_timer - delta)
 	_dodge_timer = maxf(0.0, _dodge_timer - delta)
 	_hurt_timer = maxf(0.0, _hurt_timer - delta)
+	_parry_timer = maxf(0.0, _parry_timer - delta)
 	_wave_timer = maxf(0.0, _wave_timer - delta)
 
 	var speed_ratio: float = float(state.get("speed_ratio", 0.0))
@@ -832,25 +849,31 @@ func update_animation(delta: float, state: Dictionary) -> void:
 	var is_blocking: bool = bool(state.get("is_blocking", false))
 	var is_downed: bool = bool(state.get("is_downed", false))
 	var is_confused: bool = bool(state.get("is_confused", false))
+	var is_staggered: bool = bool(state.get("is_staggered", false))
 
 	_update_hurt_tint()
 
 	if dizzy_pivot != null:
-		dizzy_pivot.visible = is_downed or is_confused
-		if is_downed or is_confused:
+		dizzy_pivot.visible = is_downed or is_confused or is_staggered
+		if is_downed or is_confused or is_staggered:
 			dizzy_pivot.rotation.y += delta * 3.8
 
 	if shield_visual != null:
-		shield_visual.visible = is_blocking
+		shield_visual.visible = is_blocking or _parry_timer > 0.0
+		if _parry_timer > 0.0:
+			var p_scale: float = 1.0 + sin((_parry_timer / 0.28) * PI) * 0.42
+			shield_visual.scale = Vector3.ONE * p_scale
+		else:
+			shield_visual.scale = Vector3.ONE
 
 	if _using_rigged_model:
-		_update_rigged_animation(delta, speed_ratio, is_sprinting, is_blocking, is_downed)
+		_update_rigged_animation(delta, speed_ratio, is_sprinting, is_blocking, is_downed, is_staggered)
 		return
 
 	_update_procedural_animation(delta, speed_ratio, is_sprinting, is_blocking, is_downed)
 
 
-func _update_rigged_animation(_delta: float, speed_ratio: float, is_sprinting: bool, is_blocking: bool, is_downed: bool) -> void:
+func _update_rigged_animation(_delta: float, speed_ratio: float, is_sprinting: bool, is_blocking: bool, is_downed: bool, is_staggered: bool = false) -> void:
 	if is_downed:
 		_play_anim_if_changed("die", 0.12, 1.0)
 		root_pivot.position = Vector3.ZERO
@@ -863,12 +886,23 @@ func _update_rigged_animation(_delta: float, speed_ratio: float, is_sprinting: b
 		var squash_arc: float = sin(t * PI)
 		root_pivot.position = Vector3(0.0, squash_arc * 0.18, 0.0)
 		root_pivot.rotation_degrees = Vector3(-t * 360.0, 0.0, 0.0)
-		root_pivot.scale = Vector3(1.0 + squash_arc * 0.14, 1.0 - squash_arc * 0.18, 1.0 + squash_arc * 0.14)
+		root_pivot.scale = Vector3(1.0 + squash_arc * 0.14, 1.0 - squash_arc * 0.18, 1.0 + squash_arc * 0.18)
 		return
 
 	root_pivot.position = Vector3.ZERO
 	root_pivot.rotation_degrees = Vector3.ZERO
 	root_pivot.scale = Vector3.ONE
+
+	if _hurt_timer > 0.0:
+		var h_t: float = _hurt_timer / 0.22
+		root_pivot.position.z = h_t * 0.10
+		root_pivot.rotation_degrees.x = h_t * 14.0
+	elif _parry_timer > 0.0:
+		var parry_t: float = sin((_parry_timer / 0.28) * PI)
+		root_pivot.position.z = -parry_t * 0.12
+		root_pivot.scale = Vector3(1.0 + parry_t * 0.10, 1.0 + parry_t * 0.06, 1.0 + parry_t * 0.10)
+	elif is_staggered:
+		root_pivot.rotation_degrees.z = sin(_anim_time * 18.0) * 8.0
 
 	if _telegraph_active:
 		var pulse: float = 1.0 + sin(_anim_time * 18.0) * 0.08
@@ -877,7 +911,22 @@ func _update_rigged_animation(_delta: float, speed_ratio: float, is_sprinting: b
 	if tail_pivot != null:
 		tail_pivot.rotation_degrees = Vector3(16.0, sin(_anim_time * 5.2) * 18.0, 0.0)
 
-	if _attack_timer > 0.0 or _wave_timer > 0.0:
+	if _attack_timer > 0.0:
+		var prog: float = 1.0 - (_attack_timer / _attack_duration)
+		var lunge_curve: float = sin(prog * PI)
+		var is_heavy: bool = (_attack_combo_step >= 4)
+		var lunge_dist: float = 0.24 if is_heavy else (0.16 if _attack_combo_step == 3 else 0.10)
+		root_pivot.position.z -= lunge_curve * lunge_dist
+		if is_heavy:
+			root_pivot.rotation_degrees.x = -14.0 * lunge_curve
+			root_pivot.scale = Vector3(1.0 + lunge_curve * 0.12, 1.0 - lunge_curve * 0.10, 1.0 + lunge_curve * 0.12)
+		elif _attack_combo_step == 1:
+			root_pivot.rotation_degrees.y = lerpf(-12.0, 14.0, prog)
+		elif _attack_combo_step == 2:
+			root_pivot.rotation_degrees.y = lerpf(14.0, -12.0, prog)
+		return
+
+	if _wave_timer > 0.0:
 		return
 
 	if is_blocking:
@@ -985,11 +1034,19 @@ func _update_hurt_tint() -> void:
 
 	if _hurt_timer > 0.0:
 		if SettingsManager.flashing_effects:
-			flash_mix = 0.65
+			if _hurt_timer > 0.12:
+				flash_color = Color(1.0, 0.98, 0.95)
+				flash_mix = 0.85
+			else:
+				flash_color = Color(1.0, 0.42, 0.36)
+				flash_mix = 0.55
 		else:
 			hurt_darken = 0.2
 		if not _using_rigged_model and body_pivot != null:
 			body_pivot.rotation_degrees.x += 12.0
+	elif _parry_timer > 0.0 and SettingsManager.flashing_effects:
+		flash_mix = 0.65 * (_parry_timer / 0.28)
+		flash_color = Color(1.0, 0.90, 0.34)
 	elif _telegraph_active and SettingsManager.flashing_effects:
 		flash_mix = 0.35 + 0.25 * sin(_anim_time * 20.0)
 		flash_color = _telegraph_color
@@ -1317,7 +1374,7 @@ func _build_shield_visual(_accent_color: Color, s: float) -> void:
 	shield_visual.visible = false
 	hand_l_mount.add_child(shield_visual)
 
-	var ks: Node3D = KenneyAssets.instantiate(CHAR_PACK, "shield-round.glb", 0.72 * s, 0.0, false)
+	var ks: Node3D = KenneyAssets.instantiate(CHAR_PACK, "shield-round.glb", 0.86 * s, 0.0, false)
 	if not bool(ks.get_meta("missing_model", false)):
 		shield_visual.add_child(ks)
 	else:

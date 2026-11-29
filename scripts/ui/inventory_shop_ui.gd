@@ -32,6 +32,9 @@ var _current_merchant_type: String = "main_zone_merchant"
 var _current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
 var _is_open: bool = false
 var _status_message: String = ""
+var _drop_position_getter: Callable = Callable()
+var _preserve_focus_on_refresh: bool = false
+var _last_focus_idx: int = 0
 
 var _root: Control
 var _backdrop: ColorRect
@@ -90,6 +93,30 @@ func set_managers(inv_mgr: InventoryManager, merch_sys: MerchantSystem) -> void:
 		refresh_ui()
 
 
+func set_drop_position_getter(cb: Callable) -> void:
+	_drop_position_getter = cb
+
+
+func _resolve_drop_position() -> Vector3:
+	if _drop_position_getter.is_valid() and _active_profile != null:
+		var pos_val: Variant = _drop_position_getter.call(int(_active_profile.get("player_id")))
+		if pos_val is Vector3:
+			return pos_val as Vector3
+	return Vector3.ZERO
+
+
+func _refresh_preserving_focus() -> void:
+	_preserve_focus_on_refresh = true
+	if is_inside_tree() and _content_box != null:
+		var focus_owner: Control = get_viewport().gui_get_focus_owner()
+		if focus_owner != null:
+			var focusables: Array[Control] = ControllerUIHelper.find_focusables(_content_box)
+			var idx: int = focusables.find(focus_owner)
+			if idx >= 0:
+				_last_focus_idx = idx
+	refresh_ui()
+
+
 func is_open() -> bool:
 	return _is_open
 
@@ -115,6 +142,8 @@ func open_ui(
 	_current_merchant_type = merchant_type
 	_current_zone = current_zone
 	_status_message = ""
+	_preserve_focus_on_refresh = false
+	_last_focus_idx = 0
 	_is_open = true
 	visible = true
 	if is_node_ready():
@@ -130,6 +159,8 @@ func close_ui() -> void:
 func select_tab(tab_idx: int) -> void:
 	_current_tab = clampi(tab_idx, TabIndex.EQUIPMENT_BAG, TabIndex.BANK)
 	_status_message = ""
+	_preserve_focus_on_refresh = false
+	_last_focus_idx = 0
 	if is_node_ready():
 		refresh_ui()
 
@@ -283,10 +314,25 @@ func _apply_controller_focus() -> void:
 	for tb: Button in _tab_buttons:
 		tab_controls.append(tb)
 	ControllerUIHelper.wire_focus_chain(tab_controls, ControllerUIHelper.should_wrap_focus(), false)
-	var content_focus: Control = ControllerUIHelper.grab_first_focus(_content_box)
-	if content_focus == null and _current_tab < _tab_buttons.size():
-		_tab_buttons[_current_tab].grab_focus()
-		_tab_buttons[_current_tab].call_deferred("grab_focus")
+	var focusables: Array[Control] = ControllerUIHelper.find_focusables(_content_box)
+	if not focusables.is_empty():
+		var target_idx: int = clampi(_last_focus_idx, 0, focusables.size() - 1) if _preserve_focus_on_refresh else 0
+		_preserve_focus_on_refresh = false
+		var target: Control = focusables[target_idx]
+		target.grab_focus()
+		(func() -> void:
+			if is_instance_valid(target) and target.is_inside_tree() and target.is_visible_in_tree():
+				target.grab_focus()
+		).call_deferred()
+		return
+	_preserve_focus_on_refresh = false
+	if _current_tab < _tab_buttons.size():
+		var tb: Button = _tab_buttons[_current_tab]
+		tb.grab_focus()
+		(func() -> void:
+			if is_instance_valid(tb) and tb.is_inside_tree() and tb.is_visible_in_tree():
+				tb.grab_focus()
+		).call_deferred()
 
 
 func _build_equipment_and_bag_tab() -> void:
@@ -310,7 +356,7 @@ func _build_equipment_and_bag_tab() -> void:
 				var ok: bool = inventory_manager.unequip_slot(_active_profile, slot_enum)
 				_status_message = "Unequipped %s." % item.display_name if ok else "Regular Inventory is full!"
 				item_action_performed.emit("unequip", {"slot": int(slot_enum), "success": ok})
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(unequip_btn)
 
@@ -350,7 +396,7 @@ func _build_equipment_and_bag_tab() -> void:
 				var ok: bool = inventory_manager.equip_item(_active_profile, item.uid)
 				_status_message = "Equipped %s." % item.display_name if ok else "Unable to equip item."
 				item_action_performed.emit("equip", {"uid": item.uid, "success": ok})
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(equip_btn)
 
@@ -360,17 +406,18 @@ func _build_equipment_and_bag_tab() -> void:
 				var mats: Dictionary = inventory_manager.scrap_item(_active_profile, item.uid)
 				_status_message = "Scrapped %s -> %s" % [item.display_name, str(mats)]
 				item_action_performed.emit("scrap", {"uid": item.uid, "materials": mats})
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(scrap_btn)
 
 			var drop_btn: Button = Button.new()
 			drop_btn.text = "Drop Item"
 			drop_btn.pressed.connect(func() -> void:
-				var dropped: Dictionary = inventory_manager.drop_item_from_inventory(_active_profile, item.uid)
+				var drop_pos: Vector3 = _resolve_drop_position()
+				var dropped: Dictionary = inventory_manager.drop_item_from_inventory(_active_profile, item.uid, drop_pos)
 				_status_message = "Dropped %s on the ground for teammates." % item.display_name if not dropped.is_empty() else "Could not drop item."
 				item_action_performed.emit("drop", dropped)
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(drop_btn)
 
@@ -399,10 +446,11 @@ func _build_materials_tab() -> void:
 		var drop_btn: Button = Button.new()
 		drop_btn.text = "Drop 1"
 		drop_btn.pressed.connect(func() -> void:
-			var dropped: Dictionary = inventory_manager.drop_material_from_inventory(_active_profile, mat_id, 1)
+			var drop_pos: Vector3 = _resolve_drop_position()
+			var dropped: Dictionary = inventory_manager.drop_material_from_inventory(_active_profile, mat_id, 1, drop_pos)
 			_status_message = "Dropped 1x %s." % mat_id if not dropped.is_empty() else "Drop failed."
 			item_action_performed.emit("drop_material", dropped)
-			refresh_ui()
+			_refresh_preserving_focus()
 		)
 		row.add_child(drop_btn)
 
@@ -450,7 +498,7 @@ func _build_merchant_tab() -> void:
 		var res: Dictionary = merchant_system.refill_potions(_active_profile, loc_type)
 		_status_message = "Refilled %d charge(s) for %dg." % [int(res.get("charges_added", 0)), int(res.get("gold_spent", 0))] if bool(res.get("success", false)) else "Cannot refill: %s" % str(res.get("reason", ""))
 		item_action_performed.emit("refill_potions", res)
-		refresh_ui()
+		_refresh_preserving_focus()
 	)
 	potion_row.add_child(refill_btn)
 
@@ -467,7 +515,7 @@ func _build_merchant_tab() -> void:
 			var res: Dictionary = merchant_system.buy_gear(_active_profile, _current_merchant_type, idx, inventory_manager)
 			_status_message = "Purchased %s for %dg." % [item.display_name, price] if bool(res.get("success", false)) else "Purchase failed: %s" % str(res.get("reason", ""))
 			item_action_performed.emit("buy_gear", res)
-			refresh_ui()
+			_refresh_preserving_focus()
 		)
 		row.add_child(buy_btn)
 
@@ -515,7 +563,7 @@ func _build_merchant_tab() -> void:
 				var res: Dictionary = merchant_system.upgrade_gear(_active_profile, up_item.uid, inventory_manager, _current_merchant_type)
 				_status_message = "Upgraded %s to +%d/%d!" % [up_item.display_name, int(res.get("new_level", 0)), int(res.get("max_level", 1))] if bool(res.get("success", false)) else "Upgrade blocked: %s" % str(res.get("reason", ""))
 				item_action_performed.emit("upgrade", res)
-				refresh_ui()
+				_refresh_preserving_focus()
 			)
 			row.add_child(up_btn)
 
@@ -529,7 +577,7 @@ func _build_merchant_tab() -> void:
 			var gained: int = merchant_system.sell_gear(_active_profile, sell_item.uid, inventory_manager)
 			_status_message = "Sold %s for %dg." % [sell_item.display_name, gained] if gained > 0 else "Sell failed."
 			item_action_performed.emit("sell", {"uid": sell_item.uid, "gold": gained})
-			refresh_ui()
+			_refresh_preserving_focus()
 		)
 		row.add_child(sell_btn)
 
@@ -615,11 +663,18 @@ func _add_gear_row(item: GearItem, prefix: String = "") -> HBoxContainer:
 
 	var info_lbl: Label = Label.new()
 	var upgrade_text: String = "Cosmetic" if item.is_cosmetic_only else "+%d/%d" % [item.upgrade_level, item.max_upgrade_level]
+	var stat_parts: Array[String] = []
+	if not item.is_cosmetic_only:
+		var eff_stats: Dictionary = item.get_effective_stats()
+		for sk: Variant in eff_stats.keys():
+			stat_parts.append("%s +%s" % [str(sk).replace("_", " ").capitalize(), str(eff_stats[sk])])
+	var stat_text: String = " [%s]" % ", ".join(stat_parts) if not stat_parts.is_empty() else ""
 	var passive_text: String = ""
 	if not item.equipment_passive.is_empty():
 		passive_text = " | Passive: %s" % str(item.equipment_passive.get("name", "Effect"))
-	info_lbl.text = "%s%s (%s)%s" % [prefix, item.display_name, upgrade_text, passive_text]
+	info_lbl.text = "%s%s (%s)%s%s" % [prefix, item.display_name, upgrade_text, stat_text, passive_text]
 	info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_lbl.add_theme_color_override("font_color", COLOR_CREAM)
 	row.add_child(info_lbl)
 	return row

@@ -80,6 +80,8 @@ var _attack_hold_timer: float = 0.0
 var _stamina_regen_delay_timer: float = 0.0
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _drop_counter: int = 0
+var _hitstop_timer: float = 0.0
+var _dodge_mid_puff_spawned: bool = false
 
 
 func _ready() -> void:
@@ -89,6 +91,13 @@ func _ready() -> void:
 	add_to_group("players")
 	_ensure_collider()
 	setup(player_id)
+	if not EventBus.damage_dealt.is_connected(_on_event_damage_dealt):
+		EventBus.damage_dealt.connect(_on_event_damage_dealt)
+
+
+func _exit_tree() -> void:
+	if EventBus.damage_dealt.is_connected(_on_event_damage_dealt):
+		EventBus.damage_dealt.disconnect(_on_event_damage_dealt)
 
 
 func setup(p_player_id: int) -> void:
@@ -140,8 +149,31 @@ func _physics_process(delta: float) -> void:
 		if profile != null and not is_downed():
 			_regenerate_health(delta)
 		return
+	if _hitstop_timer > 0.0:
+		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
+		return
 	var frame: PlayerInputFrame = InputRouter.get_input_frame(player_id)
 	apply_input_frame(frame, delta)
+
+
+func _trigger_hitstop(duration: float) -> void:
+	if auto_read_input and duration > _hitstop_timer:
+		_hitstop_timer = duration
+
+
+func _on_event_damage_dealt(target_id: int, packet: CombatTypes.DamagePacket, result: CombatTypes.DamageResult) -> void:
+	if result == null:
+		return
+	if target_id == actor_id:
+		if result.was_parried:
+			if visual != null:
+				visual.play_parry()
+			_trigger_hitstop(0.045)
+		elif result.was_blocked:
+			EventBus.sfx_requested.emit("block", global_position)
+	elif packet != null and packet.attacker_team == Terms.Team.PLAYERS and packet.attacker_id == player_id:
+		if result.was_crit or packet.source_ability_id == "heavy_attack":
+			_trigger_hitstop(0.036)
 
 
 func apply_input_frame(frame: PlayerInputFrame, delta: float) -> void:
@@ -213,13 +245,22 @@ func apply_input_frame(frame: PlayerInputFrame, delta: float) -> void:
 			_facing_dir = _dodge_dir
 			_is_blocking = false
 			_parry_timer = 0.0
+			_dodge_mid_puff_spawned = false
 			if visual != null:
 				visual.play_dodge()
+			var vfx_p: Node = _get_vfx_parent()
+			if vfx_p != null:
+				CombatVFX.spawn_dodge_puff(vfx_p, global_position, _dodge_dir)
 			EventBus.sfx_requested.emit("dodge", global_position)
 
 	# Movement velocity
 	_is_sprinting = false
 	if _dodge_timer > 0.0:
+		if not _dodge_mid_puff_spawned and _dodge_timer <= DODGE_DURATION * 0.52:
+			_dodge_mid_puff_spawned = true
+			var vfx_mid: Node = _get_vfx_parent()
+			if vfx_mid != null:
+				CombatVFX.spawn_dodge_puff(vfx_mid, global_position, _dodge_dir)
 		velocity.x = _dodge_dir.x * DODGE_SPEED
 		velocity.z = _dodge_dir.z * DODGE_SPEED
 	elif _stagger_timer > 0.0:
@@ -260,10 +301,14 @@ func apply_input_frame(frame: PlayerInputFrame, delta: float) -> void:
 
 		var cast_origin: Vector3 = global_position + Vector3(0.0, 0.7, 0.0)
 		if frame.synergy_just_pressed:
+			if visual != null:
+				visual.play_heavy_attack()
 			synergy_requested.emit(self, cast_origin, _facing_dir)
 		elif frame.ability_1_just_pressed:
+			_play_ability_cast_feedback(0)
 			ability_triggered.emit(self, 0, cast_origin, _facing_dir)
 		elif frame.ability_2_just_pressed:
+			_play_ability_cast_feedback(1)
 			ability_triggered.emit(self, 1, cast_origin, _facing_dir)
 		elif frame.attack_just_pressed or frame.attack_pressed:
 			if frame.attack_just_pressed:
@@ -346,6 +391,17 @@ func _apply_gravity_and_slide(delta: float) -> void:
 	move_and_slide()
 
 
+func _play_ability_cast_feedback(slot_idx: int) -> void:
+	var runner: Node = get_node_or_null("AbilityRunner")
+	if runner != null and runner.has_method("can_cast_ability"):
+		var check: Dictionary = runner.call("can_cast_ability", slot_idx) as Dictionary
+		if not bool(check.get("ok", false)):
+			return
+	if visual != null:
+		visual.play_attack(3)
+	EventBus.sfx_requested.emit("ability_cast", global_position)
+
+
 func _perform_basic_attack(origin: Vector3) -> void:
 	var weapon_def: CombatTypes.WeaponDef = CombatTypes.get_weapon(profile.weapon_id)
 	_attack_cooldown_timer = CombatResolver.compute_weapon_attack_cooldown(
@@ -357,7 +413,16 @@ func _perform_basic_attack(origin: Vector3) -> void:
 	_combo_reset_timer = COMBO_RESET_TIME
 	if visual != null:
 		visual.play_attack(_combo_step)
-	EventBus.sfx_requested.emit("sword_swing", global_position)
+	var atk_sfx: String = "sword_swing"
+	if weapon_def != null:
+		if weapon_def.combat_category == Terms.CombatCategory.RANGED:
+			atk_sfx = "bow_shoot"
+		elif weapon_def.combat_category == Terms.CombatCategory.MAGIC:
+			atk_sfx = "magic_cast"
+			var vfx_p: Node = _get_vfx_parent()
+			if vfx_p != null:
+				CombatVFX.spawn_hit_spark(vfx_p, origin + _facing_dir * 0.65, weapon_def.accent_color, false)
+	EventBus.sfx_requested.emit(atk_sfx, global_position)
 	basic_attack_triggered.emit(self, weapon_def, _combo_step, origin, _facing_dir)
 
 
@@ -394,7 +459,13 @@ func heavy_attack(origin: Vector3 = Vector3.INF, facing: Vector3 = Vector3.ZERO)
 
 	if visual != null:
 		visual.play_heavy_attack()
-	EventBus.sfx_requested.emit("sword_swing", global_position)
+	var heavy_sfx: String = "heavy_swing"
+	if weapon_def != null:
+		if weapon_def.combat_category == Terms.CombatCategory.RANGED:
+			heavy_sfx = "bow_shoot"
+		elif weapon_def.combat_category == Terms.CombatCategory.MAGIC:
+			heavy_sfx = "magic_cast"
+	EventBus.sfx_requested.emit(heavy_sfx, global_position)
 	heavy_attack_triggered.emit(self, weapon_def, resolved_origin, flat_facing)
 
 	_resolve_heavy_attack_hit(weapon_def, resolved_origin, flat_facing)
@@ -518,6 +589,9 @@ func _use_healing_potion() -> void:
 	var actual_heal: float = minf(heal_amount, maxf(0.0, effective_max - profile.hp))
 	profile.hp = minf(effective_max, profile.hp + heal_amount)
 	EventBus.healing_applied.emit(actor_id, actual_heal if actual_heal > 0.0 else heal_amount, player_id, global_position + Vector3(0.0, 1.1, 0.0))
+	var vfx_p: Node = _get_vfx_parent()
+	if vfx_p != null:
+		CombatVFX.spawn_healing_bloom(vfx_p, global_position, 1.35)
 	EventBus.sfx_requested.emit("potion", global_position)
 
 
@@ -608,6 +682,9 @@ func revive_at_fraction(hp_fraction: float = 0.50, reviver_id: int = -1) -> void
 	revive_progress = 0.0
 	revive_progress_changed.emit(self, 0.0)
 	_invuln_timer = 1.0
+	var vfx_p: Node = _get_vfx_parent()
+	if vfx_p != null:
+		CombatVFX.spawn_healing_bloom(vfx_p, global_position, 1.8)
 	EventBus.player_revived.emit(player_id, reviver_id)
 	EventBus.sfx_requested.emit("revive", global_position)
 
@@ -629,6 +706,7 @@ func _update_visual(delta: float) -> void:
 		"is_blocking": _is_blocking,
 		"is_downed": is_downed(),
 		"is_confused": _is_confused,
+		"is_staggered": _stagger_timer > 0.0,
 	})
 
 

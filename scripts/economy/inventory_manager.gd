@@ -4,6 +4,9 @@ extends RefCounted
 ## Materials Inventory, equipment slots & stat/passive aggregation, Scrapping,
 ## Drop Item multiplayer exchange, and the Main Zone 10-slot Shared Bank.
 
+signal equipment_changed(player_id: int, slot: int, item_dict: Dictionary)
+signal weapon_switched(player_id: int, weapon_id: String)
+
 const DEFAULT_INVENTORY_CAPACITY: int = 24
 const MAX_BANK_SLOTS: int = 10
 const META_CAPACITY_KEY: String = "inventory_capacity"
@@ -277,6 +280,9 @@ func equip_item(profile: RefCounted, item_uid: String) -> bool:
 			var carried: Array = profile.get("carried_weapons") as Array
 			if not (w_id in carried):
 				carried.append(w_id)
+			_sync_live_player_weapon(profile, w_id)
+			weapon_switched.emit(int(profile.get("player_id")), w_id)
+	equipment_changed.emit(int(profile.get("player_id")), int(new_item.slot), new_item.to_dict())
 	return true
 
 
@@ -300,6 +306,9 @@ func unequip_slot(profile: RefCounted, slot: Terms.EquipmentSlot) -> bool:
 				break
 		if not fallback_weapon.is_empty():
 			profile.set("weapon_id", fallback_weapon)
+			_sync_live_player_weapon(profile, fallback_weapon)
+			weapon_switched.emit(int(profile.get("player_id")), fallback_weapon)
+	equipment_changed.emit(int(profile.get("player_id")), int(slot), {})
 	return true
 
 
@@ -404,6 +413,7 @@ func drop_item_from_inventory(
 		return {}
 	_drop_seq += 1
 	var p_id: int = int(profile.get("player_id"))
+	var resolved_pos: Vector3 = _resolve_drop_position(profile, world_pos)
 	var drop_id: String = "inv_drop_%d_%d" % [p_id, _drop_seq]
 	var item_data: Dictionary = item.to_dict()
 	var ws: Node = _autoload("WorldState")
@@ -411,16 +421,16 @@ func drop_item_from_inventory(
 		(ws.get("active_drops") as Dictionary)[drop_id] = {
 			"drop_id": drop_id,
 			"item_data": item_data.duplicate(true),
-			"world_position": world_pos,
+			"world_position": resolved_pos,
 			"dropper_id": p_id,
 		}
 	var eb: Node = _autoload("EventBus")
 	if eb != null:
-		eb.emit_signal("item_dropped", drop_id, item_data, world_pos, p_id)
+		eb.emit_signal("item_dropped", drop_id, item_data, resolved_pos, p_id)
 	return {
 		"drop_id": drop_id,
 		"item_data": item_data,
-		"world_position": world_pos,
+		"world_position": resolved_pos,
 		"dropper_id": p_id,
 	}
 
@@ -435,6 +445,7 @@ func drop_material_from_inventory(
 		return {}
 	_drop_seq += 1
 	var p_id: int = int(profile.get("player_id"))
+	var resolved_pos: Vector3 = _resolve_drop_position(profile, world_pos)
 	var drop_id: String = "mat_drop_%d_%d" % [p_id, _drop_seq]
 	var item_data: Dictionary = {
 		"type": "material",
@@ -447,16 +458,16 @@ func drop_material_from_inventory(
 		(ws.get("active_drops") as Dictionary)[drop_id] = {
 			"drop_id": drop_id,
 			"item_data": item_data.duplicate(true),
-			"world_position": world_pos,
+			"world_position": resolved_pos,
 			"dropper_id": p_id,
 		}
 	var eb: Node = _autoload("EventBus")
 	if eb != null:
-		eb.emit_signal("item_dropped", drop_id, item_data, world_pos, p_id)
+		eb.emit_signal("item_dropped", drop_id, item_data, resolved_pos, p_id)
 	return {
 		"drop_id": drop_id,
 		"item_data": item_data,
-		"world_position": world_pos,
+		"world_position": resolved_pos,
 		"dropper_id": p_id,
 	}
 
@@ -553,3 +564,48 @@ func withdraw_from_bank(
 		return false
 	(profile.get("inventory") as Array).append(item_dict)
 	return true
+
+
+func switch_carried_weapon(profile: RefCounted, weapon_id: String) -> bool:
+	if profile == null or weapon_id.is_empty():
+		return false
+	var carried: Array = profile.get("carried_weapons") as Array
+	if not (weapon_id in carried):
+		return false
+	profile.set("weapon_id", weapon_id)
+	_sync_live_player_weapon(profile, weapon_id)
+	weapon_switched.emit(int(profile.get("player_id")), weapon_id)
+	return true
+
+
+func _sync_live_player_weapon(profile: RefCounted, weapon_id: String) -> void:
+	if profile == null or weapon_id.is_empty():
+		return
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var pid: int = int(profile.get("player_id"))
+	for node: Node in tree.get_nodes_in_group("players"):
+		if not is_instance_valid(node):
+			continue
+		var raw_pid: Variant = node.get("player_id")
+		if raw_pid != null and int(raw_pid) == pid and node.has_method("set_weapon"):
+			node.call("set_weapon", weapon_id)
+			break
+
+
+func _resolve_drop_position(profile: RefCounted, world_pos: Vector3) -> Vector3:
+	if world_pos != Vector3.ZERO or profile == null:
+		return world_pos
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return world_pos
+	var pid: int = int(profile.get("player_id"))
+	for node: Node in tree.get_nodes_in_group("players"):
+		if node is Node3D and is_instance_valid(node):
+			var raw_pid: Variant = node.get("player_id")
+			if raw_pid != null and int(raw_pid) == pid:
+				var p3d: Node3D = node as Node3D
+				var facing: Vector3 = p3d.get_facing_dir() if p3d.has_method("get_facing_dir") else Vector3.FORWARD
+				return p3d.global_position + facing * 0.9
+	return world_pos
