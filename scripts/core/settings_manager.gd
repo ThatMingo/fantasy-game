@@ -48,6 +48,8 @@ var adaptive_triggers_enabled: bool = true
 var action_bindings: Dictionary = {}
 var couch_controller_bindings: Dictionary = {}
 var hold_toggle_actions: Dictionary = {}
+# Per-player button glyph override: player_id String ("0".."3") -> -1 (Auto), 0 (PlayStation), 1 (Xbox), 2 (Steam), 3 (Keyboard)
+var player_glyph_overrides: Dictionary = {}
 
 # --- Gameplay (Assistance, Subtitles, Language, Damage Numbers, Camera, Interface) ---
 var language: String = "en"
@@ -106,18 +108,21 @@ func _init_default_dictionaries() -> void:
 
 static func _create_default_action_bindings() -> Dictionary:
 	return {
-		"attack": {"key": "J", "button": "X/Square"},
-		"heavy_attack": {"key": "U", "button": "Y/Triangle"},
-		"dodge": {"key": "Space", "button": "A/Cross"},
-		"block": {"key": "K", "button": "LB/L1"},
-		"interact": {"key": "E", "button": "B/Circle"},
-		"ability_1": {"key": "Q", "button": "RB/R1"},
-		"ability_2": {"key": "R", "button": "RT/R2"},
-		"potion": {"key": "F", "button": "D-Pad Up"},
-		"switch_weapon": {"key": "Tab", "button": "D-Pad Left"},
-		"drop_item": {"key": "G", "button": "D-Pad Down"},
-		"map": {"key": "M", "button": "View/Touchpad"},
-		"pause": {"key": "Escape", "button": "Menu/Options"},
+		"attack": {"key": "J", "button": "Square / X"},
+		"heavy_attack": {"key": "Z", "button": "R2 / RT"},
+		"dodge": {"key": "Space", "button": "Cross / A"},
+		"block": {"key": "L", "button": "L1 / LB"},
+		"interact": {"key": "F", "button": "Triangle / Y"},
+		"weapon_switch": {"key": "Tab", "button": "Circle / B"},
+		"ability_1": {"key": "Q", "button": "R1 / RB"},
+		"ability_2": {"key": "E", "button": "L2 / LT"},
+		"potion": {"key": "R", "button": "D-Pad Up"},
+		"open_inventory": {"key": "I", "button": "D-Pad Down"},
+		"open_character": {"key": "C", "button": "D-Pad Left"},
+		"open_abilities": {"key": "K", "button": "D-Pad Right"},
+		"drop_item": {"key": "G", "button": "L1 + D-Pad Down"},
+		"map": {"key": "M", "button": "Create / Touchpad"},
+		"pause": {"key": "Escape", "button": "Options / Menu"},
 	}
 
 
@@ -139,7 +144,7 @@ static func _create_default_hud_elements() -> Dictionary:
 		"player_cards": true,
 		"objective": true,
 		"clock": true,
-		"controls_bar": true,
+		"controls_bar": false,
 		"ability_prompts": true,
 	}
 
@@ -187,6 +192,7 @@ func _reset_controls_fields() -> void:
 	action_bindings = _create_default_action_bindings()
 	couch_controller_bindings.clear()
 	hold_toggle_actions.clear()
+	player_glyph_overrides.clear()
 
 
 func _reset_gameplay_fields() -> void:
@@ -301,6 +307,23 @@ func apply_graphics_preset(preset: Terms.GraphicsPreset) -> void:
 func restore_default_bindings() -> void:
 	action_bindings = _create_default_action_bindings()
 	couch_controller_bindings.clear()
+	settings_changed.emit()
+
+
+func get_player_glyph_override(player_id: int) -> int:
+	var key: String = str(maxi(0, player_id))
+	if player_glyph_overrides.has(key):
+		return clampi(int(player_glyph_overrides[key]), -1, 3)
+	return -1
+
+
+func set_player_glyph_override(player_id: int, override_val: int) -> void:
+	var key: String = str(maxi(0, player_id))
+	var clamped: int = clampi(override_val, -1, 3)
+	if clamped < 0:
+		player_glyph_overrides.erase(key)
+	else:
+		player_glyph_overrides[key] = clamped
 	settings_changed.emit()
 
 
@@ -419,6 +442,7 @@ func save_settings() -> Error:
 	cfg.set_value("controls", "action_bindings", action_bindings)
 	cfg.set_value("controls", "couch_controller_bindings", couch_controller_bindings)
 	cfg.set_value("controls", "hold_toggle_actions", hold_toggle_actions)
+	cfg.set_value("controls", "player_glyph_overrides", player_glyph_overrides)
 
 	# Gameplay / Combat / Interface
 	cfg.set_value("gameplay", "language", language)
@@ -520,6 +544,9 @@ func load_settings() -> void:
 	var loaded_hold_toggle: Variant = cfg.get_value("controls", "hold_toggle_actions", hold_toggle_actions)
 	if loaded_hold_toggle is Dictionary:
 		hold_toggle_actions = (loaded_hold_toggle as Dictionary).duplicate(true)
+	var loaded_glyph_overrides: Variant = cfg.get_value("controls", "player_glyph_overrides", player_glyph_overrides)
+	if loaded_glyph_overrides is Dictionary:
+		player_glyph_overrides = (loaded_glyph_overrides as Dictionary).duplicate(true)
 
 	# Gameplay / Combat / Interface
 	language = str(cfg.get_value("gameplay", "language", language))
@@ -609,6 +636,7 @@ func to_dict() -> Dictionary:
 		"action_bindings": action_bindings.duplicate(true),
 		"couch_controller_bindings": couch_controller_bindings.duplicate(true),
 		"hold_toggle_actions": hold_toggle_actions.duplicate(true),
+		"player_glyph_overrides": player_glyph_overrides.duplicate(true),
 		"language": language,
 		"aim_assist": int(aim_assist),
 		"interaction_highlight": interaction_highlight,

@@ -246,9 +246,11 @@ func _connect_signals() -> void:
 	if not SettingsManager.settings_changed.is_connected(_on_settings_changed):
 		SettingsManager.settings_changed.connect(_on_settings_changed)
 	var ir: Node = get_tree().root.get_node_or_null("InputRouter") if is_inside_tree() else null
-	if ir != null and ir.has_signal("prompt_family_changed"):
-		if not ir.is_connected("prompt_family_changed", _on_prompt_family_changed):
+	if ir != null:
+		if ir.has_signal("prompt_family_changed") and not ir.is_connected("prompt_family_changed", _on_prompt_family_changed):
 			ir.connect("prompt_family_changed", _on_prompt_family_changed)
+		if ir.has_signal("player_prompt_family_changed") and not ir.is_connected("player_prompt_family_changed", _on_player_prompt_family_changed):
+			ir.connect("player_prompt_family_changed", _on_player_prompt_family_changed)
 
 
 func _disconnect_signals() -> void:
@@ -289,9 +291,11 @@ func _disconnect_signals() -> void:
 	if SettingsManager.settings_changed.is_connected(_on_settings_changed):
 		SettingsManager.settings_changed.disconnect(_on_settings_changed)
 	var ir: Node = get_tree().root.get_node_or_null("InputRouter") if is_inside_tree() else null
-	if ir != null and ir.has_signal("prompt_family_changed"):
-		if ir.is_connected("prompt_family_changed", _on_prompt_family_changed):
+	if ir != null:
+		if ir.has_signal("prompt_family_changed") and ir.is_connected("prompt_family_changed", _on_prompt_family_changed):
 			ir.disconnect("prompt_family_changed", _on_prompt_family_changed)
+		if ir.has_signal("player_prompt_family_changed") and ir.is_connected("player_prompt_family_changed", _on_player_prompt_family_changed):
+			ir.disconnect("player_prompt_family_changed", _on_player_prompt_family_changed)
 
 
 func _get_effective_card_bg() -> Color:
@@ -1195,10 +1199,11 @@ func _update_player_cards() -> void:
 		var ab1_lbl: Label = card_dict["ab1_label"] as Label
 		var ab2_lbl: Label = card_dict["ab2_label"] as Label
 		var synergy_lbl: Label = card_dict.get("synergy_label") as Label
-		var ab1_prompt: String = ControllerUIHelper.get_prompt("ability_1")
-		var ab2_prompt: String = ControllerUIHelper.get_prompt("ability_2")
-		var ab1_key: String = "[%s]" % ab1_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "[U]"
-		var ab2_key: String = "[%s]" % ab2_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "[O]"
+		var p_fam: int = ControllerUIHelper.get_player_family(p.player_id)
+		var ab1_prompt: String = ControllerUIHelper.get_prompt_for_family("ability_1", p_fam)
+		var ab2_prompt: String = ControllerUIHelper.get_prompt_for_family("ability_2", p_fam)
+		var ab1_key: String = "[%s]" % ab1_prompt if (i == 0 or p_fam != 3) else "[U]"
+		var ab2_key: String = "[%s]" % ab2_prompt if (i == 0 or p_fam != 3) else "[O]"
 		var runner: Object = _ability_runners_ref.get(p.player_id, null) as Object
 
 		if p.active_ability_ids.size() >= 1:
@@ -1235,8 +1240,8 @@ func _update_player_cards() -> void:
 			if p.active_ability_ids.size() >= 2:
 				var syn: CombatTypes.SynergyDef = CombatTypes.find_synergy(p.active_ability_ids[0], p.active_ability_ids[1], false)
 				if syn != null:
-					var s_k1: String = ab1_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "U"
-					var s_k2: String = ab2_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "O"
+					var s_k1: String = ab1_prompt if (i == 0 or p_fam != 3) else "U"
+					var s_k2: String = ab2_prompt if (i == 0 or p_fam != 3) else "O"
 					synergy_lbl.text = "✦ [%s+%s] %s" % [s_k1, s_k2, syn.display_name]
 					synergy_lbl.visible = true
 				else:
@@ -1611,15 +1616,22 @@ func _refresh_pause_bindings_text() -> void:
 			ControllerUIHelper.get_prompt("block"),
 			ControllerUIHelper.get_prompt("interact"),
 		]
-		+ "• Abilities & Synergy (%s): %s, %s   |   Potion: %s   |   Weapon: %s\n" % [
+		+ "• Abilities & Synergy (%s): %s, %s   |   Potion: %s   |   Weapon: %s   |   Drop: %s\n" % [
 			ControllerUIHelper.get_prompt("synergy"),
 			ControllerUIHelper.get_prompt("ability_1"),
 			ControllerUIHelper.get_prompt("ability_2"),
 			ControllerUIHelper.get_prompt("potion"),
 			ControllerUIHelper.get_prompt("weapon_switch"),
+			ControllerUIHelper.get_prompt("drop_item"),
 		]
-		+ "• Map: %s   |   Fast-Forward: %s   |   Debug Menu: %s" % [
+		+ "• Menus — Inventory: %s   |   Character: %s   |   Abilities: %s   |   Map: %s\n" % [
+			ControllerUIHelper.get_prompt("open_inventory"),
+			ControllerUIHelper.get_prompt("open_character"),
+			ControllerUIHelper.get_prompt("open_abilities"),
 			ControllerUIHelper.get_prompt("map"),
+		]
+		+ "• Solo Zoom: %s   |   Fast-Forward: %s   |   Debug Menu: %s" % [
+			ControllerUIHelper.get_prompt("zoom"),
 			ControllerUIHelper.get_prompt("fast_forward"),
 			ControllerUIHelper.get_prompt("debug_menu"),
 		]
@@ -1633,6 +1645,11 @@ func _on_prompt_family_changed(_family: int) -> void:
 	_apply_hud_settings()
 
 
+func _on_player_prompt_family_changed(_player_id: int, _family: int) -> void:
+	_update_player_cards()
+	_refresh_pause_bindings_text()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _pause_overlay == null or not _pause_overlay.visible:
 		return
@@ -1644,7 +1661,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			for child: Node in parent_node.get_children():
 				if child != self and child is CanvasLayer and (child as CanvasLayer).visible and (child as CanvasLayer).layer > layer:
 					return
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		_on_resume_pressed()
 		get_viewport().set_input_as_handled()
 

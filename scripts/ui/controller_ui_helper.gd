@@ -33,10 +33,13 @@ const PLAYSTATION_PROMPTS: Dictionary = {
 	"synergy": "R1+L2",
 	"interact": "△",
 	"potion": "D-Up",
-	"weapon_switch": "D-L/R",
-	"drop_item": "D-Down",
+	"weapon_switch": "○",
+	"drop_item": "L1+D-Down",
+	"open_inventory": "D-Down",
+	"open_character": "D-Left",
+	"open_abilities": "D-Right",
 	"pause": "Options",
-	"map": "Create",
+	"map": "Create / Touchpad",
 	"zoom": "L3/R3",
 	"zoom_in": "R3",
 	"zoom_out": "L3",
@@ -45,6 +48,8 @@ const PLAYSTATION_PROMPTS: Dictionary = {
 	"skip_dialogue": "△",
 	"ui_accept": "✕",
 	"ui_cancel": "○",
+	"ui_secondary": "□",
+	"ui_tertiary": "△",
 	"ui_up": "D-Up",
 	"ui_down": "D-Down",
 	"ui_left": "D-Left",
@@ -68,8 +73,11 @@ const XBOX_PROMPTS: Dictionary = {
 	"synergy": "RB+LT",
 	"interact": "Y",
 	"potion": "D-Up",
-	"weapon_switch": "D-L/R",
-	"drop_item": "D-Down",
+	"weapon_switch": "B",
+	"drop_item": "LB+D-Down",
+	"open_inventory": "D-Down",
+	"open_character": "D-Left",
+	"open_abilities": "D-Right",
 	"pause": "Menu",
 	"map": "View",
 	"zoom": "LS/RS",
@@ -80,6 +88,8 @@ const XBOX_PROMPTS: Dictionary = {
 	"skip_dialogue": "Y",
 	"ui_accept": "A",
 	"ui_cancel": "B",
+	"ui_secondary": "X",
+	"ui_tertiary": "Y",
 	"ui_up": "D-Up",
 	"ui_down": "D-Down",
 	"ui_left": "D-Left",
@@ -103,8 +113,11 @@ const STEAM_PROMPTS: Dictionary = {
 	"synergy": "R1+L2",
 	"interact": "Y",
 	"potion": "D-Up",
-	"weapon_switch": "D-L/R",
-	"drop_item": "D-Down",
+	"weapon_switch": "B",
+	"drop_item": "L1+D-Down",
+	"open_inventory": "D-Down",
+	"open_character": "D-Left",
+	"open_abilities": "D-Right",
 	"pause": "☰",
 	"map": "⧉",
 	"zoom": "L3/R3",
@@ -115,6 +128,8 @@ const STEAM_PROMPTS: Dictionary = {
 	"skip_dialogue": "Y",
 	"ui_accept": "A",
 	"ui_cancel": "B",
+	"ui_secondary": "X",
+	"ui_tertiary": "Y",
 	"ui_up": "D-Up",
 	"ui_down": "D-Down",
 	"ui_left": "D-Left",
@@ -140,6 +155,9 @@ const KEYBOARD_PROMPTS: Dictionary = {
 	"potion": "R",
 	"weapon_switch": "Tab",
 	"drop_item": "G",
+	"open_inventory": "I",
+	"open_character": "C",
+	"open_abilities": "K",
 	"pause": "Esc",
 	"map": "M",
 	"zoom": "-/=",
@@ -150,6 +168,8 @@ const KEYBOARD_PROMPTS: Dictionary = {
 	"skip_dialogue": "X",
 	"ui_accept": "Enter",
 	"ui_cancel": "Esc",
+	"ui_secondary": "G",
+	"ui_tertiary": "X",
 	"ui_up": "↑",
 	"ui_down": "↓",
 	"ui_left": "←",
@@ -179,8 +199,21 @@ static func get_active_family() -> int:
 	return 3 # KEYBOARD fallback
 
 
-static func get_prompt(action: String) -> String:
-	var fam: int = get_active_family()
+static func get_player_family(player_id: int) -> int:
+	var ir: Node = _get_autoload("InputRouter")
+	if ir != null and ir.has_method("get_player_prompt_family"):
+		return int(ir.call("get_player_prompt_family", player_id))
+	return get_active_family()
+
+
+static func get_device_family(device_id: int) -> int:
+	var ir: Node = _get_autoload("InputRouter")
+	if ir != null and ir.has_method("get_device_prompt_family"):
+		return int(ir.call("get_device_prompt_family", device_id))
+	return get_active_family()
+
+
+static func get_prompt_for_family(action: String, fam: int) -> String:
 	var table: Dictionary = KEYBOARD_PROMPTS
 	match fam:
 		0: # InputRouter.PromptFamily.PLAYSTATION
@@ -198,8 +231,27 @@ static func get_prompt(action: String) -> String:
 	return action.capitalize()
 
 
+static func get_prompt(action: String) -> String:
+	return get_prompt_for_family(action, get_active_family())
+
+
+static func get_prompt_for_player(action: String, player_id: int) -> String:
+	return get_prompt_for_family(action, get_player_family(player_id))
+
+
+static func get_prompt_for_device(action: String, device_id: int) -> String:
+	return get_prompt_for_family(action, get_device_family(device_id))
+
+
 static func format_action_hint(action: String, label: String) -> String:
 	var glyph: String = get_prompt(action)
+	if label.is_empty():
+		return "[%s]" % glyph
+	return "[%s] %s" % [glyph, label]
+
+
+static func format_action_hint_for_player(action: String, label: String, player_id: int) -> String:
+	var glyph: String = get_prompt_for_player(action, player_id)
 	if label.is_empty():
 		return "[%s]" % glyph
 	return "[%s] %s" % [glyph, label]
@@ -213,18 +265,32 @@ static func should_wrap_focus() -> bool:
 
 
 static func build_prompt_bar(actions: Array[Dictionary]) -> HBoxContainer:
+	return _build_prompt_bar_internal(actions, -1, false)
+
+
+static func build_prompt_bar_for_player(actions: Array[Dictionary], player_id: int) -> HBoxContainer:
+	return _build_prompt_bar_internal(actions, player_id, false)
+
+
+static func build_prompt_bar_for_device(actions: Array[Dictionary], device_id: int) -> HBoxContainer:
+	return _build_prompt_bar_internal(actions, device_id, true)
+
+
+static func _build_prompt_bar_internal(actions: Array[Dictionary], owner_id: int, is_device: bool) -> HBoxContainer:
 	var bar: HBoxContainer = HBoxContainer.new()
 	bar.name = "ControllerPromptBar"
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 10)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.set_meta("_prompt_actions", actions.duplicate(true))
+	bar.set_meta("_prompt_owner_id", owner_id)
+	bar.set_meta("_prompt_is_device", is_device)
 
 	_populate_prompt_bar(bar, actions)
 
 	var ir: Node = _get_autoload("InputRouter")
-	if ir != null and ir.has_signal("prompt_family_changed"):
-		var cb: Callable = func(_family: int) -> void:
+	if ir != null:
+		var refresh_fn: Callable = func() -> void:
 			if is_instance_valid(bar):
 				var stored: Array = bar.get_meta("_prompt_actions", []) as Array
 				var typed_actions: Array[Dictionary] = []
@@ -232,11 +298,32 @@ static func build_prompt_bar(actions: Array[Dictionary]) -> HBoxContainer:
 					if item is Dictionary:
 						typed_actions.append(item as Dictionary)
 				_populate_prompt_bar(bar, typed_actions)
-		ir.connect("prompt_family_changed", cb)
-		bar.tree_exiting.connect(func() -> void:
-			if is_instance_valid(ir) and ir.is_connected("prompt_family_changed", cb):
-				ir.disconnect("prompt_family_changed", cb)
-		)
+		if is_device and ir.has_signal("device_prompt_family_changed"):
+			var dev_cb: Callable = func(dev_id: int, _fam: int) -> void:
+				if dev_id == owner_id:
+					refresh_fn.call()
+			ir.connect("device_prompt_family_changed", dev_cb)
+			bar.tree_exiting.connect(func() -> void:
+				if is_instance_valid(ir) and ir.is_connected("device_prompt_family_changed", dev_cb):
+					ir.disconnect("device_prompt_family_changed", dev_cb)
+			)
+		elif owner_id >= 0 and ir.has_signal("player_prompt_family_changed"):
+			var pid_cb: Callable = func(pid: int, _fam: int) -> void:
+				if pid == owner_id:
+					refresh_fn.call()
+			ir.connect("player_prompt_family_changed", pid_cb)
+			bar.tree_exiting.connect(func() -> void:
+				if is_instance_valid(ir) and ir.is_connected("player_prompt_family_changed", pid_cb):
+					ir.disconnect("player_prompt_family_changed", pid_cb)
+			)
+		elif ir.has_signal("prompt_family_changed"):
+			var cb: Callable = func(_family: int) -> void:
+				refresh_fn.call()
+			ir.connect("prompt_family_changed", cb)
+			bar.tree_exiting.connect(func() -> void:
+				if is_instance_valid(ir) and ir.is_connected("prompt_family_changed", cb):
+					ir.disconnect("prompt_family_changed", cb)
+			)
 	return bar
 
 
@@ -251,6 +338,9 @@ static func _populate_prompt_bar(bar: HBoxContainer, actions: Array[Dictionary])
 	for child: Node in bar.get_children():
 		bar.remove_child(child)
 		child.queue_free()
+
+	var owner_id: int = int(bar.get_meta("_prompt_owner_id", -1))
+	var is_device: bool = bool(bar.get_meta("_prompt_is_device", false))
 
 	for entry: Dictionary in actions:
 		var action_name: String = str(entry.get("action", ""))
@@ -276,8 +366,14 @@ static func _populate_prompt_bar(bar: HBoxContainer, actions: Array[Dictionary])
 		row.add_theme_constant_override("separation", 5)
 		chip.add_child(row)
 
+		var prompt_str: String = get_prompt(action_name)
+		if is_device and owner_id >= 0:
+			prompt_str = get_prompt_for_device(action_name, owner_id)
+		elif owner_id >= 0:
+			prompt_str = get_prompt_for_player(action_name, owner_id)
+
 		var glyph_lbl: Label = Label.new()
-		glyph_lbl.text = "[%s]" % get_prompt(action_name)
+		glyph_lbl.text = "[%s]" % prompt_str
 		glyph_lbl.add_theme_font_size_override("font_size", 11)
 		glyph_lbl.add_theme_color_override("font_color", COLOR_GLYPH)
 		row.add_child(glyph_lbl)

@@ -9,6 +9,7 @@ var move_axis: Vector2 = Vector2.ZERO
 var aim_axis: Vector2 = Vector2.ZERO
 var attack_pressed: bool = false
 var attack_just_pressed: bool = false
+var heavy_attack_just_pressed: bool = false
 var dodge_just_pressed: bool = false
 var dodge_held: bool = false
 var sprint_active: bool = false
@@ -33,6 +34,7 @@ func duplicate_frame() -> PlayerInputFrame:
 	copy.aim_axis = aim_axis
 	copy.attack_pressed = attack_pressed
 	copy.attack_just_pressed = attack_just_pressed
+	copy.heavy_attack_just_pressed = heavy_attack_just_pressed
 	copy.dodge_just_pressed = dodge_just_pressed
 	copy.dodge_held = dodge_held
 	copy.sprint_active = sprint_active
@@ -60,6 +62,7 @@ func to_dict() -> Dictionary:
 		"aim_y": aim_axis.y,
 		"attack_pressed": attack_pressed,
 		"attack_just_pressed": attack_just_pressed,
+		"heavy_attack_just_pressed": heavy_attack_just_pressed,
 		"dodge_just_pressed": dodge_just_pressed,
 		"dodge_held": dodge_held,
 		"sprint_active": sprint_active,
@@ -85,6 +88,7 @@ static func from_dict(data: Dictionary) -> PlayerInputFrame:
 	frame.aim_axis = Vector2(float(data.get("aim_x", 0.0)), float(data.get("aim_y", 0.0)))
 	frame.attack_pressed = bool(data.get("attack_pressed", false))
 	frame.attack_just_pressed = bool(data.get("attack_just_pressed", false))
+	frame.heavy_attack_just_pressed = bool(data.get("heavy_attack_just_pressed", false))
 	frame.dodge_just_pressed = bool(data.get("dodge_just_pressed", false))
 	frame.dodge_held = bool(data.get("dodge_held", false))
 	frame.sprint_active = bool(data.get("sprint_active", false))

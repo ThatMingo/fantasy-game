@@ -86,6 +86,7 @@ var _ctrl_haptics_chk: CheckButton
 var _ctrl_adaptive_chk: CheckButton
 var _ctrl_wraparound_chk: CheckButton
 var _ctrl_slot_opt: OptionButton
+var _ctrl_glyph_opts: Array[OptionButton] = []
 var _ctrl_bindings_box: VBoxContainer
 var _ctrl_binding_buttons: Dictionary = {}
 
@@ -974,6 +975,22 @@ func _build_controls_tab(page: VBoxContainer) -> void:
 		_commit_setting()
 	)
 
+	_add_section_header(page, "Button Glyphs (Per Player)")
+	_ctrl_glyph_opts.clear()
+	for p_idx: int in range(4):
+		var captured_pid: int = p_idx
+		var glyph_opt: OptionButton = _add_option_row(
+			page,
+			"Player %d Button Glyphs" % (p_idx + 1),
+			["Auto", "PlayStation", "Xbox", "Steam", "Keyboard"],
+			func(idx: int) -> void:
+				SettingsManager.set_player_glyph_override(captured_pid, idx - 1)
+				SettingsManager.save_settings()
+				settings_applied.emit()
+		)
+		glyph_opt.name = "GlyphOverride_P%d" % (p_idx + 1)
+		_ctrl_glyph_opts.append(glyph_opt)
+
 	_add_section_header(page, "Remappable Bindings (Keyboard & Couch Controllers)")
 	_ctrl_slot_opt = _add_option_row(
 		page,
@@ -1394,6 +1411,9 @@ func refresh_from_settings() -> void:
 	_set_toggle_value(_ctrl_haptics_chk, SettingsManager.haptics_enabled)
 	_set_toggle_value(_ctrl_adaptive_chk, SettingsManager.adaptive_triggers_enabled)
 	_set_toggle_value(_ctrl_wraparound_chk, SettingsManager.menu_wraparound)
+	for p_idx: int in range(_ctrl_glyph_opts.size()):
+		var ov: int = SettingsManager.get_player_glyph_override(p_idx)
+		_ctrl_glyph_opts[p_idx].selected = clampi(ov + 1, 0, 4)
 	_refresh_bindings_list()
 
 	# Gameplay

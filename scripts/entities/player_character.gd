@@ -334,7 +334,7 @@ func apply_input_frame(frame: PlayerInputFrame, delta: float) -> void:
 
 	# Combat inputs (attacks & abilities) when not dodging/staggered
 	if _dodge_timer <= 0.0 and _stagger_timer <= 0.0:
-		if aim_dir.length_squared() > 0.04 and (frame.attack_just_pressed or frame.ability_1_just_pressed or frame.ability_2_just_pressed or frame.synergy_just_pressed):
+		if aim_dir.length_squared() > 0.04 and (frame.attack_just_pressed or frame.heavy_attack_just_pressed or frame.ability_1_just_pressed or frame.ability_2_just_pressed or frame.synergy_just_pressed):
 			_facing_dir = aim_dir.normalized()
 
 		var cast_origin: Vector3 = global_position + Vector3(0.0, 0.7, 0.0)
@@ -348,6 +348,9 @@ func apply_input_frame(frame: PlayerInputFrame, delta: float) -> void:
 		elif frame.ability_2_just_pressed:
 			_play_ability_cast_feedback(1)
 			ability_triggered.emit(self, 1, cast_origin, _facing_dir)
+		elif frame.heavy_attack_just_pressed:
+			_attack_hold_timer = -999.0
+			heavy_attack(cast_origin, _facing_dir)
 		elif frame.attack_just_pressed or frame.attack_pressed:
 			if frame.attack_just_pressed:
 				_attack_hold_timer = 0.0

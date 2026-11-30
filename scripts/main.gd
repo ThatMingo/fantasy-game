@@ -78,19 +78,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	var kev: InputEventKey = event as InputEventKey
 	if not kev.pressed or kev.echo:
 		return
-	if _is_any_modal_open():
+	if _is_any_modal_open() or WorldState.is_paused:
 		return
 	match kev.keycode:
-		KEY_C:
-			_on_hud_open_character()
-		KEY_V:
-			_on_hud_open_abilities()
-		KEY_B:
-			_on_hud_open_inventory()
 		KEY_H:
 			_on_hud_open_services()
-		KEY_M:
-			_on_hud_open_map()
 		KEY_F1:
 			_on_hud_open_settings()
 
@@ -630,6 +622,12 @@ func _connect_global_events() -> void:
 		InputRouter.debug_menu_requested.connect(_on_debug_menu_requested)
 	if not InputRouter.map_requested.is_connected(_on_input_map_requested):
 		InputRouter.map_requested.connect(_on_input_map_requested)
+	if not InputRouter.open_inventory_requested.is_connected(_on_input_open_inventory):
+		InputRouter.open_inventory_requested.connect(_on_input_open_inventory)
+	if not InputRouter.open_character_requested.is_connected(_on_input_open_character):
+		InputRouter.open_character_requested.connect(_on_input_open_character)
+	if not InputRouter.open_abilities_requested.is_connected(_on_input_open_abilities):
+		InputRouter.open_abilities_requested.connect(_on_input_open_abilities)
 	if not InputRouter.zoom_step_requested.is_connected(_on_input_zoom_step):
 		InputRouter.zoom_step_requested.connect(_on_input_zoom_step)
 
@@ -651,6 +649,12 @@ func _disconnect_global_events() -> void:
 		InputRouter.debug_menu_requested.disconnect(_on_debug_menu_requested)
 	if InputRouter.map_requested.is_connected(_on_input_map_requested):
 		InputRouter.map_requested.disconnect(_on_input_map_requested)
+	if InputRouter.open_inventory_requested.is_connected(_on_input_open_inventory):
+		InputRouter.open_inventory_requested.disconnect(_on_input_open_inventory)
+	if InputRouter.open_character_requested.is_connected(_on_input_open_character):
+		InputRouter.open_character_requested.disconnect(_on_input_open_character)
+	if InputRouter.open_abilities_requested.is_connected(_on_input_open_abilities):
+		InputRouter.open_abilities_requested.disconnect(_on_input_open_abilities)
 	if InputRouter.zoom_step_requested.is_connected(_on_input_zoom_step):
 		InputRouter.zoom_step_requested.disconnect(_on_input_zoom_step)
 
@@ -674,8 +678,6 @@ func _physics_process(_delta: float) -> void:
 
 	for p: PlayerCharacter in player_nodes:
 		if is_instance_valid(p):
-			if p.profile != null and p.profile.is_local and InputRouter.is_heavy_attack_just_pressed(p.player_id):
-				p.heavy_attack()
 			zone_manager.update_player_location(p.player_id, p.global_position)
 
 
@@ -1343,6 +1345,36 @@ func _on_input_map_requested(player_id: int) -> void:
 	if map_ui != null:
 		var couch_only: bool = CoopSession.get_local_players().size() == CoopSession.get_player_count()
 		map_ui.open_map(player_id, "zone", couch_only)
+
+
+func _on_input_open_inventory(player_id: int) -> void:
+	if _is_any_modal_open() or WorldState.is_paused:
+		return
+	if inventory_shop_ui != null:
+		var prof: CoopSession.PlayerProfile = CoopSession.get_player(player_id)
+		var cur_zone: Terms.ZoneId = prof.current_zone if prof != null else Terms.ZoneId.MAIN_ZONE
+		inventory_shop_ui.open_ui(prof, 0, "main_zone_merchant", cur_zone)
+
+
+func _on_input_open_character(player_id: int) -> void:
+	if _is_any_modal_open() or WorldState.is_paused:
+		return
+	if character_creation_ui != null:
+		var prof: CoopSession.PlayerProfile = CoopSession.get_player(player_id)
+		if prof != null and prof.current_zone == Terms.ZoneId.MAIN_ZONE:
+			character_creation_ui.open_stat_redistribution(player_id)
+		else:
+			character_creation_ui.open_creation(CoopSession.get_player_count(), true)
+
+
+func _on_input_open_abilities(player_id: int) -> void:
+	if _is_any_modal_open() or WorldState.is_paused:
+		return
+	if ability_roll_ui != null:
+		if WorldState.get_pending_ability_roll_count(player_id) > 0:
+			ability_roll_ui.open_roll_modal(player_id)
+		else:
+			ability_roll_ui.open_library_tab(player_id)
 
 
 func _on_input_zoom_step(delta_zoom: float) -> void:
