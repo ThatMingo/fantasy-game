@@ -447,8 +447,15 @@ func _build_equipment_tab() -> void:
 		if item == null:
 			var empty_row: HBoxContainer = _add_card_row()
 			var lbl: Label = Label.new()
-			lbl.text = "%s: [Empty]" % slot_name
-			lbl.add_theme_color_override("font_color", COLOR_MUTED)
+			if slot_enum == Terms.EquipmentSlot.WEAPON and not str(_active_profile.get("weapon_id")).is_empty():
+				var w_id: String = str(_active_profile.get("weapon_id"))
+				var w_def: CombatTypes.WeaponDef = CombatTypes.get_weapon(w_id)
+				var w_name: String = w_def.display_name if w_def != null else w_id
+				lbl.text = "%s: %s (Starter)" % [slot_name, w_name]
+				lbl.add_theme_color_override("font_color", COLOR_CREAM)
+			else:
+				lbl.text = "%s: [Empty]" % slot_name
+				lbl.add_theme_color_override("font_color", COLOR_MUTED)
 			empty_row.add_child(lbl)
 		else:
 			var row: HBoxContainer = _add_gear_row(item, "%s: " % slot_name)

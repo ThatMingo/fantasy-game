@@ -495,7 +495,13 @@ func _build_inventory_body(player_id: int, state: Dictionary, profile: RefCounte
 			var lbl: Label = Label.new()
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			if item == null:
-				lbl.text = "%s: [Empty]" % slot_name
+				if slot_enum == Terms.EquipmentSlot.WEAPON and not str(profile.get("weapon_id")).is_empty():
+					var w_id: String = str(profile.get("weapon_id"))
+					var w_def: CombatTypes.WeaponDef = CombatTypes.get_weapon(w_id)
+					var w_name: String = w_def.display_name if w_def != null else w_id
+					lbl.text = "%s: %s (Starter)" % [slot_name, w_name]
+				else:
+					lbl.text = "%s: [Empty]" % slot_name
 				row.add_child(lbl)
 			else:
 				lbl.text = "%s: %s (+%d/%d)" % [slot_name, item.display_name, item.upgrade_level, item.max_upgrade_level]

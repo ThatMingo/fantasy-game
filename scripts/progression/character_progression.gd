@@ -381,6 +381,10 @@ static func apply_draft_to_profile(
 	var carried: Array = target.get("carried_weapons") as Array
 	carried.clear()
 	carried.append(draft.weapon_id)
+	var starter_gear: GearItem = GearItem.create_weapon_gear(draft.weapon_id, int(Terms.GearRarity.COMMON))
+	if starter_gear != null:
+		var eq_gear: Dictionary = target.get("equipped_gear") as Dictionary
+		eq_gear["weapon"] = starter_gear.to_dict()
 	var act_ids: Array = target.get("active_ability_ids") as Array
 	act_ids.clear()
 	act_ids.append(draft.active_ability_id)
