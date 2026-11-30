@@ -82,6 +82,7 @@ var _knockback_velocity: Vector3 = Vector3.ZERO
 var _drop_counter: int = 0
 var _hitstop_timer: float = 0.0
 var _dodge_mid_puff_spawned: bool = false
+var _sprint_puff_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -93,11 +94,23 @@ func _ready() -> void:
 	setup(player_id)
 	if not EventBus.damage_dealt.is_connected(_on_event_damage_dealt):
 		EventBus.damage_dealt.connect(_on_event_damage_dealt)
+	if not EventBus.character_leveled_up.is_connected(_on_character_leveled_up):
+		EventBus.character_leveled_up.connect(_on_character_leveled_up)
+	if not EventBus.quest_updated.is_connected(_on_quest_updated):
+		EventBus.quest_updated.connect(_on_quest_updated)
+	if not EventBus.sfx_requested.is_connected(_on_sfx_requested_vfx):
+		EventBus.sfx_requested.connect(_on_sfx_requested_vfx)
 
 
 func _exit_tree() -> void:
 	if EventBus.damage_dealt.is_connected(_on_event_damage_dealt):
 		EventBus.damage_dealt.disconnect(_on_event_damage_dealt)
+	if EventBus.character_leveled_up.is_connected(_on_character_leveled_up):
+		EventBus.character_leveled_up.disconnect(_on_character_leveled_up)
+	if EventBus.quest_updated.is_connected(_on_quest_updated):
+		EventBus.quest_updated.disconnect(_on_quest_updated)
+	if EventBus.sfx_requested.is_connected(_on_sfx_requested_vfx):
+		EventBus.sfx_requested.disconnect(_on_sfx_requested_vfx)
 
 
 func setup(p_player_id: int) -> void:
@@ -174,6 +187,31 @@ func _on_event_damage_dealt(target_id: int, packet: CombatTypes.DamagePacket, re
 	elif packet != null and packet.attacker_team == Terms.Team.PLAYERS and packet.attacker_id == player_id:
 		if result.was_crit or packet.source_ability_id == "heavy_attack":
 			_trigger_hitstop(0.036)
+
+
+func _on_character_leveled_up(p_id: int, _new_level: int, _unspent: int) -> void:
+	if p_id != player_id or not is_inside_tree():
+		return
+	var vfx_p: Node = _get_vfx_parent()
+	if vfx_p != null:
+		CombatVFX.spawn_level_up_burst(vfx_p, global_position)
+
+
+func _on_quest_updated(_quest_id: String, status: String, _progress: int, _target: int) -> void:
+	if status != "completed" or player_id != 0 or not is_inside_tree():
+		return
+	var vfx_p: Node = _get_vfx_parent()
+	if vfx_p != null:
+		CombatVFX.spawn_celebration_sparkle(vfx_p, global_position)
+
+
+func _on_sfx_requested_vfx(sfx_id: String, world_pos: Vector3) -> void:
+	if sfx_id != "chest" or player_id != 0 or not is_inside_tree():
+		return
+	if world_pos.distance_to(global_position) <= 4.5:
+		var vfx_p: Node = _get_vfx_parent()
+		if vfx_p != null:
+			CombatVFX.spawn_celebration_sparkle(vfx_p, world_pos)
 
 
 func apply_input_frame(frame: PlayerInputFrame, delta: float) -> void:
@@ -700,6 +738,16 @@ func _update_visual(delta: float) -> void:
 	if visual == null:
 		return
 	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	if _is_sprinting and is_on_floor() and horiz_speed > BASE_WALK_SPEED * 1.1:
+		_sprint_puff_timer -= delta
+		if _sprint_puff_timer <= 0.0:
+			_sprint_puff_timer = 0.18
+			var vfx_p: Node = _get_vfx_parent()
+			if vfx_p != null and is_inside_tree():
+				CombatVFX.spawn_sprint_dust(vfx_p, global_position, _facing_dir)
+	else:
+		_sprint_puff_timer = 0.04
+
 	visual.update_animation(delta, {
 		"speed_ratio": horiz_speed / BASE_WALK_SPEED,
 		"is_sprinting": _is_sprinting,

@@ -663,3 +663,115 @@ static func spawn_telegraph_ring(
 	burst.add_child(ring)
 
 	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_sprint_dust(
+	parent: Node,
+	world_pos: Vector3,
+	facing: Vector3
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_SprintDust"
+	burst.duration = 0.22
+	burst.start_scale = Vector3.ONE * 0.45
+	burst.end_scale = Vector3.ONE * 1.05
+	burst.rise_speed = 0.30
+
+	var flat: Vector3 = Vector3(facing.x, 0.0, facing.z)
+	if flat.length_squared() < 0.001:
+		flat = Vector3.FORWARD
+	burst.rotation.y = atan2(-flat.x, -flat.z)
+
+	var mat: StandardMaterial3D = _make_vfx_material(Color(0.92, 0.86, 0.74), 0.48, 0.12)
+	burst.register_material(mat)
+
+	for i: int in range(2):
+		var puff: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_sphere(0.11 - float(i) * 0.02, 5, 4),
+			mat,
+			"StepDust_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		puff.position = Vector3((float(i) - 0.5) * 0.16, 0.10, 0.18 + float(i) * 0.10)
+		burst.add_child(puff)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_level_up_burst(
+	parent: Node,
+	world_pos: Vector3
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_LevelUp"
+	burst.duration = 0.85
+	burst.start_scale = Vector3(0.55, 0.65, 0.55)
+	burst.end_scale = Vector3(1.25, 1.35, 1.25)
+	burst.spin_speed = 3.2
+	burst.rise_speed = 0.85
+
+	var mat_gold: StandardMaterial3D = _make_vfx_material(Color(1.0, 0.88, 0.34), 0.90, 1.75)
+	var mat_warm: StandardMaterial3D = _make_vfx_material(Color(1.0, 0.96, 0.72), 0.85, 1.45)
+	burst.register_material(mat_gold)
+	burst.register_material(mat_warm)
+
+	var torus: TorusMesh = TorusMesh.new()
+	torus.inner_radius = 0.78
+	torus.outer_radius = 0.96
+	torus.rings = 18
+	torus.ring_segments = 6
+
+	var ring: MeshInstance3D = MeshFactory.make_mesh_instance(
+		torus,
+		mat_gold,
+		"LevelRing",
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+	ring.position = Vector3(0.0, 0.12, 0.0)
+	ring.scale = Vector3(1.0, 0.25, 1.0)
+	burst.add_child(ring)
+
+	for i: int in range(6):
+		var angle: float = float(i) * (TAU / 6.0)
+		var star: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_cone(0.11, 0.42, 4),
+			mat_gold if (i % 2 == 0) else mat_warm,
+			"LevelSpark_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		star.position = Vector3(cos(angle) * 0.68, 0.55 + float(i % 2) * 0.22, sin(angle) * 0.68)
+		burst.add_child(star)
+
+	return _attach_vfx(parent, burst, world_pos)
+
+
+static func spawn_celebration_sparkle(
+	parent: Node,
+	world_pos: Vector3,
+	color: Color = Color(1.0, 0.86, 0.36)
+) -> Node3D:
+	var burst: VFXBurst = VFXBurst.new()
+	burst.name = "VFX_CelebrationSparkle"
+	burst.duration = 0.62
+	burst.start_scale = Vector3.ONE * 0.45
+	burst.end_scale = Vector3.ONE * 1.30
+	burst.spin_speed = 4.2
+	burst.rise_speed = 0.72
+
+	var mat_main: StandardMaterial3D = _make_vfx_material(color, 0.90, 1.65)
+	var mat_mint: StandardMaterial3D = _make_vfx_material(Color(0.62, 0.98, 0.78), 0.82, 1.35)
+	burst.register_material(mat_main)
+	burst.register_material(mat_mint)
+
+	for i: int in range(6):
+		var angle: float = float(i) * (TAU / 6.0)
+		var spark: MeshInstance3D = MeshFactory.make_mesh_instance(
+			MeshFactory.create_sphere(0.10, 6, 4),
+			mat_main if (i % 2 == 0) else mat_mint,
+			"Sparkle_" + str(i),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		spark.position = Vector3(cos(angle) * 0.52, 0.45 + float(i % 3) * 0.16, sin(angle) * 0.52)
+		burst.add_child(spark)
+
+	return _attach_vfx(parent, burst, world_pos)

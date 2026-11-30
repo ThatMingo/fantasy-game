@@ -72,6 +72,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event.is_action_pressed("ui_cancel"):
+		ControllerUIHelper.play_ui_sfx("ui_cancel")
 		if is_swap_modal_visible():
 			keep_current_loadout()
 		else:
@@ -133,6 +134,7 @@ func open_roll_modal(p_player_id: int = 0, rng_seed: int = -1) -> bool:
 	_active_tab = "roll"
 	visible = true
 	_refresh_all()
+	ControllerUIHelper.animate_modal_open(_main_panel)
 	return not _current_options.is_empty()
 
 
@@ -143,6 +145,7 @@ func open_library_tab(p_player_id: int = 0) -> void:
 	_active_tab = "library"
 	visible = true
 	_refresh_all()
+	ControllerUIHelper.animate_modal_open(_main_panel)
 
 
 func close_ui() -> void:
@@ -508,11 +511,7 @@ func _apply_controller_focus() -> void:
 			var panel: PanelContainer = card["panel"] as PanelContainer
 			var btn: Button = card["choose_button"] as Button
 			if panel.visible and btn != null and not btn.disabled:
-				btn.grab_focus()
-				(func() -> void:
-					if is_instance_valid(btn) and btn.is_inside_tree() and btn.is_visible_in_tree():
-						btn.grab_focus()
-				).call_deferred()
+				ControllerUIHelper.safe_grab_focus(btn)
 				return
 		ControllerUIHelper.grab_first_focus(_main_panel)
 	else:
@@ -731,16 +730,7 @@ func _show_swap_modal(profile: Variant, ability_id: String) -> void:
 
 
 func _make_panel_style(border_color: Color, bg_color: Color, margin: float = 10.0) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = bg_color
-	style.border_color = border_color
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = margin
-	style.content_margin_right = margin
-	style.content_margin_top = margin
-	style.content_margin_bottom = margin
-	return style
+	return ControllerUIHelper.make_panel_style(border_color, bg_color, 10, margin, margin, 2)
 
 
 func _get_autoload(autoload_name: String) -> Node:

@@ -78,6 +78,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if not _vote_active:
+			ControllerUIHelper.play_ui_sfx("ui_cancel")
 			close_dialogue()
 			dialogue_completed.emit()
 		get_viewport().set_input_as_handled()
@@ -192,6 +193,7 @@ func open_dialogue(
 	_refresh_text_display()
 	_refresh_vote_panel()
 	_grab_dialogue_focus()
+	ControllerUIHelper.animate_modal_open(_dialogue_panel)
 	dialogue_opened.emit(_speaker_name)
 	dialogue_line_changed.emit(0, _lines[0])
 
@@ -219,6 +221,8 @@ func open_story_vote(
 	_refresh_text_display()
 	_refresh_vote_panel()
 	_grab_dialogue_focus()
+	ControllerUIHelper.animate_modal_open(_dialogue_panel)
+	ControllerUIHelper.animate_modal_open(_vote_panel)
 
 
 func _grab_dialogue_focus() -> void:
@@ -229,11 +233,7 @@ func _grab_dialogue_focus() -> void:
 	elif _next_btn != null:
 		ControllerUIHelper.apply_focus_visuals(_skip_btn)
 		ControllerUIHelper.apply_focus_visuals(_next_btn)
-		_next_btn.grab_focus()
-		(func() -> void:
-			if is_instance_valid(_next_btn) and _next_btn.is_inside_tree() and _next_btn.is_visible_in_tree():
-				_next_btn.grab_focus()
-		).call_deferred()
+		ControllerUIHelper.safe_grab_focus(_next_btn)
 
 
 func advance_line() -> void:
@@ -473,10 +473,7 @@ func _refresh_vote_panel() -> void:
 		ControllerUIHelper.apply_focus_visuals_recursive(_vote_panel)
 		var v_focus: Control = ControllerUIHelper.grab_first_focus(_player_votes_box)
 		if v_focus != null:
-			(func() -> void:
-				if is_instance_valid(v_focus) and v_focus.is_inside_tree() and v_focus.is_visible_in_tree():
-					v_focus.grab_focus()
-			).call_deferred()
+			ControllerUIHelper.safe_grab_focus(v_focus)
 
 
 func _build_ui() -> void:
@@ -615,13 +612,4 @@ func _build_ui() -> void:
 
 
 func _make_box(bg: Color, border: Color, radius: int, border_w: int, pad: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
-	sb.content_margin_left = pad
-	sb.content_margin_right = pad
-	sb.content_margin_top = pad
-	sb.content_margin_bottom = pad
-	return sb
+	return ControllerUIHelper.make_panel_style(border, bg, maxi(8, radius), float(pad), float(pad), border_w)

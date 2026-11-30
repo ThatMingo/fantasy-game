@@ -14,8 +14,8 @@ signal open_services_requested()
 signal open_settings_requested()
 signal save_game_requested()
 
-const COLOR_CARD_BG: Color = Color(0.16, 0.12, 0.09, 0.84)
-const COLOR_CARD_BORDER: Color = Color(0.84, 0.68, 0.34, 0.86)
+const COLOR_CARD_BG: Color = Color(0.12, 0.11, 0.13, 0.86)
+const COLOR_CARD_BORDER: Color = Color(0.86, 0.72, 0.38, 0.86)
 const COLOR_CREAM: Color = Color(0.96, 0.91, 0.80)
 const COLOR_MUTED_CREAM: Color = Color(0.82, 0.76, 0.66)
 const COLOR_GOLD: Color = Color(0.95, 0.78, 0.32)
@@ -343,11 +343,14 @@ func _make_card_style(border_color: Color = COLOR_CARD_BORDER, bg_color: Color =
 	style.bg_color = bg_color
 	style.border_color = border_color
 	style.set_border_width_all(2 if SettingsManager.high_contrast_mode else 1)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(10)
 	style.content_margin_left = 10.0
 	style.content_margin_right = 10.0
 	style.content_margin_top = 8.0
 	style.content_margin_bottom = 8.0
+	style.shadow_color = ControllerUIHelper.COLOR_SHADOW
+	style.shadow_size = 4
+	style.shadow_offset = Vector2(0.0, 2.0)
 	return style
 
 
@@ -1576,6 +1579,7 @@ func _on_pause_toggled(paused: bool, _source_player_id: int) -> void:
 	_sync_pause_buttons()
 	if paused:
 		refocus_pause_menu()
+		ControllerUIHelper.animate_modal_open(_pause_panel)
 
 
 func refocus_pause_menu() -> void:

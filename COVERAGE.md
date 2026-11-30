@@ -63,6 +63,16 @@ Honest play-tested coverage assessment against `design/gameplay-spec.md`, `desig
 
 ---
 
+## Phase 3 — End-to-End Whole-Loop Polish
+
+| Area | Status | Screenshot Evidence | Verification Notes |
+|---|---|---|---|
+| Clean Modern Light-Fantasy UI & Smooth Transitions | polished | [p3_01_polished_hud_plaza.png](screenshots/phase3/p3_01_polished_hud_plaza.png), [p3_02_polished_pause_ui.png](screenshots/phase3/p3_02_polished_pause_ui.png), [p3_03_polished_inventory_ui.png](screenshots/phase3/p3_03_polished_inventory_ui.png), [p3_06_polished_dialogue_vote.png](screenshots/phase3/p3_06_polished_dialogue_vote.png), [p3_06b_polished_fast_travel_map.png](screenshots/phase3/p3_06b_polished_fast_travel_map.png) | Unified warm espresso-slate panels, soft-gold borders, subtle drop shadows, rounded focus pills, smooth open transitions, gentle UI SFX, and 0 deferred focus warnings across all 13 test suites. |
+| Music, Ambience, Animations & World Juice | polished | [p3_01_polished_hud_plaza.png](screenshots/phase3/p3_01_polished_hud_plaza.png), [p3_05_polished_meadow_combat.png](screenshots/phase3/p3_05_polished_meadow_combat.png) | Expanded Lydian/Dorian retro-fantasy music loops (music primary, gentle ambience), level-up/quest/craft fanfare chimes, idle breathing/ear-bob, sprint dust puffs, and `CRIT · SYNERGY! ★ Ember Cyclone!!` combat VFX + Damage Numbers. |
+| Whole-Loop Verification (Main Zone -> Interiors -> Meadow Combat -> Dialogue/Map -> 2P Split) | polished | [p3_04_polished_interior_transition.png](screenshots/phase3/p3_04_polished_interior_transition.png), [p3_05_polished_meadow_combat.png](screenshots/phase3/p3_05_polished_meadow_combat.png), [p3_07_polished_2p_couch_split.png](screenshots/phase3/p3_07_polished_2p_couch_split.png) | Verified seamless interior building transitions + indoor HUD headers (`Starting Home`, `Sunlit Market & Potions Shop`), live Meadow Synergy combat, Group Vote, Fast Travel Map, and 2P dynamic split-screen camera with **0 game runtime errors** and **13/13 headless tests passing**. |
+
+---
+
 ## `design/gameplay-spec.md`
 
 | Section | Status | Screenshot Evidence | Implementation / Notes |
@@ -144,7 +154,7 @@ Honest play-tested coverage assessment against `design/gameplay-spec.md`, `desig
 | Gameplay assistance | code-only | — | Aim Assist, Interaction Highlight, Tutorial Hints exist in code; live toggle test pending Phase 2. |
 | Damage numbers and combat effects | code-only | — | Damage number modes, custom colors, live preview exist in code; live preview test pending Phase 2. |
 | Camera | polished | [01_sunlit_plaza.png](screenshots/phase1/01_sunlit_plaza.png), [12_couch_coop_2p_split.png](screenshots/phase1/12_couch_coop_2p_split.png) | Fixed isometric camera framing, crisp shadows, and dynamic 1–4P split/merge verified live. |
-| Interface and navigation | polished | [01_sunlit_plaza.png](screenshots/phase1/01_sunlit_plaza.png), [13_pause_menu.png](screenshots/phase1/13_pause_menu.png), [14_inventory_menu.png](screenshots/phase1/14_inventory_menu.png) | Controller-first focus visuals, L1/R1 tab cycling, clean single-row controller prompt bar, and wraparound verified live. |
+| Interface and navigation | polished | [p3_01_polished_hud_plaza.png](screenshots/phase3/p3_01_polished_hud_plaza.png), [p3_02_polished_pause_ui.png](screenshots/phase3/p3_02_polished_pause_ui.png), [p3_03_polished_inventory_ui.png](screenshots/phase3/p3_03_polished_inventory_ui.png) | Unified modern light-fantasy styling, smooth open transitions, controller-first focus pills, L1/R1 tab cycling, and zero deferred focus warnings verified live. |
 | Accessibility | code-only | — | Color vision modes, high contrast, text scale exist in code; live visual toggle test pending Phase 2. |
 | Graphics | code-only | — | Presets, FPS limits, HDR settings exist in code; Steam Deck & Windows testing pending. |
 | Difficulty | code-only | — | Normal mode & Main-Zone lock exist in code; Easy/Hard/Extreme planned later. |

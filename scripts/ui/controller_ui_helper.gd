@@ -4,12 +4,23 @@ extends RefCounted
 ## Xbox / Steam / Keyboard), auto-updating prompt bars, clear golden focus
 ## styling, focus chains with SettingsManager wraparound, and first-focus grab.
 
-const COLOR_CHIP_BG: Color = Color(0.18, 0.14, 0.10, 0.94)
-const COLOR_CHIP_BORDER: Color = Color(0.86, 0.70, 0.34, 0.85)
-const COLOR_GLYPH: Color = Color(0.98, 0.82, 0.34)
-const COLOR_LABEL: Color = Color(0.94, 0.90, 0.80)
-const COLOR_FOCUS_BORDER: Color = Color(1.0, 0.86, 0.32, 1.0)
-const COLOR_FOCUS_BG: Color = Color(0.32, 0.24, 0.14, 0.96)
+const COLOR_CHIP_BG: Color = Color(0.13, 0.12, 0.14, 0.94)
+const COLOR_CHIP_BORDER: Color = Color(0.86, 0.72, 0.38, 0.84)
+const COLOR_GLYPH: Color = Color(0.98, 0.84, 0.36)
+const COLOR_LABEL: Color = Color(0.95, 0.91, 0.82)
+const COLOR_PANEL_SLATE: Color = Color(0.11, 0.10, 0.12, 0.96)
+const COLOR_CARD_SLATE: Color = Color(0.17, 0.15, 0.17, 0.94)
+const COLOR_BORDER_GOLD: Color = Color(0.86, 0.72, 0.38, 0.88)
+const COLOR_BORDER_SUBTLE: Color = Color(0.56, 0.48, 0.36, 0.56)
+const COLOR_SHADOW: Color = Color(0.02, 0.02, 0.03, 0.48)
+const COLOR_BTN_NORMAL: Color = Color(0.19, 0.16, 0.18, 0.95)
+const COLOR_BTN_HOVER: Color = Color(0.26, 0.22, 0.21, 0.98)
+const COLOR_BTN_PRESSED: Color = Color(0.35, 0.27, 0.17, 1.0)
+const COLOR_BTN_DISABLED: Color = Color(0.13, 0.12, 0.14, 0.60)
+const COLOR_FOCUS_BORDER: Color = Color(1.0, 0.86, 0.34, 1.0)
+const COLOR_FOCUS_BG: Color = Color(0.32, 0.25, 0.15, 0.98)
+
+static var _suppress_nav_sfx_until_msec: int = 0
 
 const PLAYSTATION_PROMPTS: Dictionary = {
 	"attack": "□",
@@ -281,17 +292,98 @@ static func _populate_prompt_bar(bar: HBoxContainer, actions: Array[Dictionary])
 		bar.add_child(chip)
 
 
-static func make_focus_stylebox(corner_radius: int = 6) -> StyleBoxFlat:
+static func play_ui_sfx(sfx_key: String) -> void:
+	var eb: Node = _get_autoload("EventBus")
+	if eb != null and eb.has_signal("sfx_requested"):
+		eb.emit_signal("sfx_requested", sfx_key, Vector3.ZERO)
+
+
+static func animate_modal_open(panel: Control, duration: float = 0.14) -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	_suppress_nav_sfx_until_msec = Time.get_ticks_msec() + 90
+	var sm: Node = _get_autoload("SettingsManager")
+	var reduced: bool = bool(sm.get("reduced_motion")) if sm != null else false
+	if reduced or not panel.is_inside_tree():
+		panel.modulate.a = 1.0
+		panel.scale = Vector2.ONE
+		return
+	if panel.size.x > 1.0 and panel.size.y > 1.0:
+		panel.pivot_offset = panel.size * 0.5
+	panel.modulate.a = 0.0
+	panel.scale = Vector2(0.965, 0.965)
+	var tw: Tween = panel.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_QUAD)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_property(panel, "modulate:a", 1.0, duration)
+	tw.tween_property(panel, "scale", Vector2.ONE, duration)
+
+
+static func make_panel_style(
+	border_color: Color = COLOR_BORDER_GOLD,
+	bg_color: Color = COLOR_PANEL_SLATE,
+	corner_radius: int = 10,
+	padding_h: float = 14.0,
+	padding_v: float = 12.0,
+	border_w: int = 2
+) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = COLOR_FOCUS_BG
-	sb.border_color = COLOR_FOCUS_BORDER
-	sb.set_border_width_all(2)
+	sb.bg_color = bg_color
+	sb.border_color = border_color
+	sb.set_border_width_all(border_w)
 	sb.set_corner_radius_all(corner_radius)
-	sb.content_margin_left = 8.0
-	sb.content_margin_right = 8.0
-	sb.content_margin_top = 5.0
-	sb.content_margin_bottom = 5.0
+	sb.content_margin_left = padding_h
+	sb.content_margin_right = padding_h
+	sb.content_margin_top = padding_v
+	sb.content_margin_bottom = padding_v
+	sb.shadow_color = COLOR_SHADOW
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0.0, 3.0)
 	return sb
+
+
+static func make_card_style(
+	border_color: Color = COLOR_BORDER_SUBTLE,
+	bg_color: Color = COLOR_CARD_SLATE,
+	corner_radius: int = 8
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_color
+	sb.border_color = border_color
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(corner_radius)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 8.0
+	sb.shadow_color = Color(0.02, 0.02, 0.03, 0.30)
+	sb.shadow_size = 3
+	sb.shadow_offset = Vector2(0.0, 1.5)
+	return sb
+
+
+static func make_button_style(
+	bg_color: Color,
+	border_color: Color,
+	corner_radius: int = 7,
+	border_w: int = 1
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_color
+	sb.border_color = border_color
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(corner_radius)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 6.0
+	return sb
+
+
+static func make_focus_stylebox(corner_radius: int = 7) -> StyleBoxFlat:
+	return make_button_style(COLOR_FOCUS_BG, COLOR_FOCUS_BORDER, corner_radius, 2)
 
 
 static func apply_focus_visuals(control: Control) -> void:
@@ -299,7 +391,36 @@ static func apply_focus_visuals(control: Control) -> void:
 		return
 	control.focus_mode = Control.FOCUS_ALL
 	if control is Button:
-		(control as Button).add_theme_stylebox_override("focus", make_focus_stylebox())
+		var btn: Button = control as Button
+		if not bool(btn.get_meta("_styled_ui_button", false)):
+			btn.set_meta("_styled_ui_button", true)
+			btn.add_theme_stylebox_override("normal", make_button_style(COLOR_BTN_NORMAL, COLOR_BORDER_SUBTLE, 7, 1))
+			btn.add_theme_stylebox_override("hover", make_button_style(COLOR_BTN_HOVER, COLOR_BORDER_GOLD, 7, 1))
+			btn.add_theme_stylebox_override("pressed", make_button_style(COLOR_BTN_PRESSED, COLOR_FOCUS_BORDER, 7, 2))
+			btn.add_theme_stylebox_override("disabled", make_button_style(COLOR_BTN_DISABLED, Color(0.35, 0.32, 0.30, 0.35), 7, 1))
+			btn.add_theme_stylebox_override("focus", make_focus_stylebox())
+			btn.add_theme_color_override("font_color", COLOR_LABEL)
+			btn.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.84))
+			btn.add_theme_color_override("font_focus_color", Color(1.0, 0.96, 0.84))
+			btn.add_theme_color_override("font_disabled_color", Color(0.60, 0.56, 0.52, 0.72))
+		else:
+			btn.add_theme_stylebox_override("focus", make_focus_stylebox())
+	if not bool(control.get_meta("_ui_sfx_wired", false)):
+		control.set_meta("_ui_sfx_wired", true)
+		control.focus_entered.connect(func() -> void:
+			if Time.get_ticks_msec() > _suppress_nav_sfx_until_msec and is_instance_valid(control) and control.is_visible_in_tree():
+				play_ui_sfx("ui_nav")
+		)
+		if control is BaseButton:
+			var base_btn: BaseButton = control as BaseButton
+			base_btn.pressed.connect(func() -> void:
+				var is_cancel: bool = false
+				if base_btn is Button:
+					var lower_t: String = (base_btn as Button).text.to_lower()
+					if lower_t.begins_with("close") or lower_t.begins_with("cancel") or lower_t.begins_with("back") or lower_t.begins_with("resume"):
+						is_cancel = true
+				play_ui_sfx("ui_cancel" if is_cancel else "ui_confirm")
+			)
 
 
 static func apply_focus_visuals_recursive(root: Node) -> void:
@@ -369,17 +490,31 @@ static func _collect_focusables(node: Node, out: Array[Control]) -> void:
 		_collect_focusables(child, out)
 
 
+static func safe_grab_focus(target: Control) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	if target.is_inside_tree() and target.is_visible_in_tree():
+		target.grab_focus()
+		var tid: int = target.get_instance_id()
+		(func() -> void:
+			var obj: Object = instance_from_id(tid)
+			if obj != null and is_instance_valid(obj) and obj is Control:
+				var ctrl: Control = obj as Control
+				if ctrl.is_inside_tree() and ctrl.is_visible_in_tree():
+					ctrl.grab_focus()
+		).call_deferred()
+
+
 static func grab_first_focus(root: Control) -> Control:
 	if root == null or not is_instance_valid(root):
 		return null
+	_suppress_nav_sfx_until_msec = Time.get_ticks_msec() + 80
 	apply_focus_visuals_recursive(root)
 	var focusables: Array[Control] = find_focusables(root)
 	if focusables.is_empty():
 		return null
 	var target: Control = focusables[0]
-	if target.is_inside_tree():
-		target.grab_focus()
-		target.call_deferred("grab_focus")
+	safe_grab_focus(target)
 	return target
 
 

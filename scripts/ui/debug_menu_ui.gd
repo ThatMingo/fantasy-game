@@ -108,6 +108,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _is_open or not visible:
 		return
 	if event.is_action_pressed("ui_cancel"):
+		ControllerUIHelper.play_ui_sfx("ui_cancel")
 		close_debug()
 		get_viewport().set_input_as_handled()
 		return
@@ -138,6 +139,7 @@ func open_debug(initial_tab: int = TabIndex.ECONOMY) -> void:
 	_is_open = true
 	visible = true
 	refresh_ui()
+	ControllerUIHelper.animate_modal_open(_main_panel)
 
 
 func close_debug() -> void:
@@ -288,12 +290,7 @@ func _apply_controller_focus() -> void:
 
 	var content_focus: Control = ControllerUIHelper.grab_first_focus(_content_box)
 	if content_focus == null and _current_tab < _tab_buttons.size():
-		var tb: Button = _tab_buttons[_current_tab]
-		tb.grab_focus()
-		(func() -> void:
-			if is_instance_valid(tb) and tb.is_inside_tree() and tb.is_visible_in_tree():
-				tb.grab_focus()
-		).call_deferred()
+		ControllerUIHelper.safe_grab_focus(_tab_buttons[_current_tab])
 
 
 func _set_status(msg: String) -> void:
@@ -723,13 +720,4 @@ func _build_couch_play_tab() -> void:
 
 
 func _make_box(bg: Color, border: Color, radius: int, border_w: int, pad: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
-	sb.content_margin_left = pad
-	sb.content_margin_right = pad
-	sb.content_margin_top = pad
-	sb.content_margin_bottom = pad
-	return sb
+	return ControllerUIHelper.make_panel_style(border, bg, maxi(8, radius), float(pad), float(pad), border_w)

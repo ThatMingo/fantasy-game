@@ -69,6 +69,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if _mode == Mode.STAT_REDISTRIBUTION or _mode == Mode.SPECIES_SHOP or (_mode == Mode.CREATION and _close_button != null and _close_button.visible):
+			ControllerUIHelper.play_ui_sfx("ui_cancel")
 			close_ui()
 			get_viewport().set_input_as_handled()
 			return
@@ -207,6 +208,7 @@ func open_creation(player_count: int = 1, allow_cancel: bool = false) -> void:
 	ControllerUIHelper.wire_scroll_containers_follow_focus(_body_container)
 	ControllerUIHelper.apply_focus_visuals_recursive(_main_panel)
 	ControllerUIHelper.grab_first_focus(_body_container)
+	ControllerUIHelper.animate_modal_open(_main_panel)
 
 
 func _build_creation_columns() -> void:
@@ -695,6 +697,7 @@ func open_stat_redistribution(player_id: int) -> bool:
 	visible = true
 	ControllerUIHelper.wire_scroll_containers_follow_focus(_body_container)
 	ControllerUIHelper.grab_first_focus(_body_container)
+	ControllerUIHelper.animate_modal_open(_main_panel)
 	return true
 
 
@@ -784,6 +787,7 @@ func open_species_shop(player_id: int) -> bool:
 	visible = true
 	ControllerUIHelper.wire_scroll_containers_follow_focus(_body_container)
 	ControllerUIHelper.grab_first_focus(_body_container)
+	ControllerUIHelper.animate_modal_open(_main_panel)
 	return true
 
 
@@ -848,10 +852,4 @@ func _make_box(
 	border_width: int,
 	padding: int
 ) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg_color
-	sb.border_color = border_color
-	sb.set_corner_radius_all(corner_radius)
-	sb.set_border_width_all(border_width)
-	sb.set_content_margin_all(padding)
-	return sb
+	return ControllerUIHelper.make_panel_style(border_color, bg_color, maxi(8, corner_radius), float(padding), float(padding), border_width)

@@ -92,6 +92,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _is_open:
 		return
 	if event.is_action_pressed("ui_cancel"):
+		ControllerUIHelper.play_ui_sfx("ui_cancel")
 		close_ui()
 		get_viewport().set_input_as_handled()
 		return
@@ -196,6 +197,7 @@ func open_ui(
 	visible = true
 	if is_node_ready():
 		refresh_ui()
+		ControllerUIHelper.animate_modal_open(_main_panel)
 
 
 func select_guild_filter(guild_id: Terms.GuildId) -> void:
@@ -398,20 +400,11 @@ func _apply_controller_focus() -> void:
 		var target_idx: int = clampi(_last_focus_idx, 0, focusables.size() - 1) if _preserve_focus_on_refresh else 0
 		_preserve_focus_on_refresh = false
 		var target: Control = focusables[target_idx]
-		target.grab_focus()
-		(func() -> void:
-			if is_instance_valid(target) and target.is_inside_tree() and target.is_visible_in_tree():
-				target.grab_focus()
-		).call_deferred()
+		ControllerUIHelper.safe_grab_focus(target)
 		return
 	_preserve_focus_on_refresh = false
 	if _current_tab < _tab_buttons.size():
-		var tb: Button = _tab_buttons[_current_tab]
-		tb.grab_focus()
-		(func() -> void:
-			if is_instance_valid(tb) and tb.is_inside_tree() and tb.is_visible_in_tree():
-				tb.grab_focus()
-		).call_deferred()
+		ControllerUIHelper.safe_grab_focus(_tab_buttons[_current_tab])
 
 
 func _build_crafting_tab() -> void:
@@ -1000,10 +993,4 @@ func _make_card() -> PanelContainer:
 
 
 static func _make_panel_style(bg: Color, border: Color, width: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(width)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(10)
-	return sb
+	return ControllerUIHelper.make_panel_style(border, bg, 10 if width >= 2 else 8, 12.0, 10.0, width)

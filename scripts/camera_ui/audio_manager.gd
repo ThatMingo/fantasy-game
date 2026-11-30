@@ -6,19 +6,21 @@ extends Node
 const SAMPLE_RATE: float = 22050.0
 const BUFFER_LENGTH_SEC: float = 0.25
 
-# Main Zone: warm C-major / F-maj7 lute arpeggio + gentle flute melody
+# Main Zone: warm C-major / Lydian lute arpeggio + gentle singing flute melody
 const MAIN_ARPEGGIO_HZ: Array[float] = [
 	261.63, 329.63, 392.00, 493.88, 392.00, 329.63,
-	349.23, 440.00, 523.25, 659.25, 523.25, 440.00,
-	392.00, 493.88, 587.33, 698.46, 587.33, 493.88,
-	261.63, 392.00, 523.25, 493.88, 392.00, 329.63,
+	220.00, 261.63, 329.63, 392.00, 329.63, 261.63,
+	174.61, 220.00, 261.63, 329.63, 261.63, 220.00,
+	196.00, 246.94, 293.66, 392.00, 293.66, 246.94,
 ]
 const MAIN_MELODY_HZ: Array[float] = [
 	523.25, 0.0, 587.33, 659.25, 783.99, 0.0, 659.25, 587.33,
-	523.25, 0.0, 440.00, 523.25, 587.33, 0.0, 493.88, 0.0,
+	523.25, 0.0, 440.00, 523.25, 659.25, 587.33, 493.88, 0.0,
+	523.25, 659.25, 783.99, 0.0, 880.00, 783.99, 659.25, 0.0,
+	587.33, 659.25, 523.25, 0.0, 493.88, 440.00, 392.00, 0.0,
 ]
 
-# Sunlit Meadow: adventurous/mysterious D-Dorian pentatonic motif
+# Sunlit Meadow: adventurous/mysterious D-Dorian motif
 const MEADOW_ARPEGGIO_HZ: Array[float] = [
 	293.66, 349.23, 440.00, 523.25, 440.00, 349.23,
 	233.08, 293.66, 349.23, 440.00, 349.23, 293.66,
@@ -28,6 +30,8 @@ const MEADOW_ARPEGGIO_HZ: Array[float] = [
 const MEADOW_MELODY_HZ: Array[float] = [
 	587.33, 0.0, 698.46, 659.25, 523.25, 0.0, 440.00, 523.25,
 	587.33, 0.0, 523.25, 440.00, 392.00, 0.0, 440.00, 0.0,
+	659.25, 0.0, 698.46, 783.99, 659.25, 587.33, 523.25, 0.0,
+	440.00, 523.25, 587.33, 0.0, 523.25, 440.00, 293.66, 0.0,
 ]
 
 const SFX_POOL_SIZE: int = 4
@@ -94,6 +98,12 @@ func _connect_signals() -> void:
 		EventBus.player_zone_changed.connect(_on_player_zone_changed)
 	if not EventBus.sfx_requested.is_connected(_on_sfx_requested):
 		EventBus.sfx_requested.connect(_on_sfx_requested)
+	if not EventBus.character_leveled_up.is_connected(_on_character_leveled_up):
+		EventBus.character_leveled_up.connect(_on_character_leveled_up)
+	if not EventBus.quest_updated.is_connected(_on_quest_updated):
+		EventBus.quest_updated.connect(_on_quest_updated)
+	if not EventBus.crafting_completed.is_connected(_on_crafting_completed):
+		EventBus.crafting_completed.connect(_on_crafting_completed)
 	if not SettingsManager.settings_changed.is_connected(_on_settings_changed):
 		SettingsManager.settings_changed.connect(_on_settings_changed)
 
@@ -103,6 +113,12 @@ func _disconnect_signals() -> void:
 		EventBus.player_zone_changed.disconnect(_on_player_zone_changed)
 	if EventBus.sfx_requested.is_connected(_on_sfx_requested):
 		EventBus.sfx_requested.disconnect(_on_sfx_requested)
+	if EventBus.character_leveled_up.is_connected(_on_character_leveled_up):
+		EventBus.character_leveled_up.disconnect(_on_character_leveled_up)
+	if EventBus.quest_updated.is_connected(_on_quest_updated):
+		EventBus.quest_updated.disconnect(_on_quest_updated)
+	if EventBus.crafting_completed.is_connected(_on_crafting_completed):
+		EventBus.crafting_completed.disconnect(_on_crafting_completed)
 	if SettingsManager.settings_changed.is_connected(_on_settings_changed):
 		SettingsManager.settings_changed.disconnect(_on_settings_changed)
 
@@ -140,7 +156,7 @@ func _sync_volumes() -> void:
 	if _is_headless:
 		return
 	var music_vol: float = SettingsManager.get_effective_music_volume()
-	var amb_vol: float = SettingsManager.get_effective_ambience_volume() * 0.22
+	var amb_vol: float = SettingsManager.get_effective_ambience_volume() * 0.18
 	var sfx_vol: float = SettingsManager.get_effective_sfx_volume() * 0.85
 
 	if _music_player != null:
@@ -246,6 +262,9 @@ func _build_sfx_bank() -> void:
 	_sfx_waves["synergy"] = _synth_arpeggio(0.45, [392.0, 523.25, 659.25, 783.99, 1046.5], 0.46)
 	_sfx_waves["revive"] = _synth_arpeggio(0.40, [329.63, 440.0, 554.37, 659.25], 0.42)
 	_sfx_waves["chest"] = _synth_arpeggio(0.38, [523.25, 659.25, 783.99, 1046.5], 0.42)
+	_sfx_waves["level_up"] = _synth_arpeggio(0.55, [523.25, 659.25, 783.99, 987.77, 1046.5], 0.46)
+	_sfx_waves["quest_complete"] = _synth_arpeggio(0.58, [392.00, 493.88, 587.33, 783.99, 987.77], 0.46)
+	_sfx_waves["craft"] = _synth_arpeggio(0.30, [587.33, 880.0, 1174.66], 0.36)
 	_sfx_waves["ui_nav"] = _synth_sweep(0.045, 520.0, 620.0, 0.18, 0.04)
 	_sfx_waves["ui_confirm"] = _synth_arpeggio(0.11, [523.25, 783.99], 0.26)
 	_sfx_waves["ui_cancel"] = _synth_arpeggio(0.10, [440.0, 329.63], 0.22)
@@ -336,6 +355,19 @@ func _on_player_zone_changed(_player_id: int, zone_id: Terms.ZoneId, _subzone_id
 
 func _on_sfx_requested(sfx_id: String, world_position: Vector3) -> void:
 	play_sfx(sfx_id, world_position)
+
+
+func _on_character_leveled_up(_player_id: int, _new_level: int, _unspent_stat_points: int) -> void:
+	play_sfx("level_up")
+
+
+func _on_quest_updated(_quest_id: String, status: String, _progress: int, _target: int) -> void:
+	if status == "completed":
+		play_sfx("quest_complete")
+
+
+func _on_crafting_completed(_player_id: int, _recipe_id: String, _item_data: Dictionary) -> void:
+	play_sfx("craft")
 
 
 func _on_settings_changed() -> void:

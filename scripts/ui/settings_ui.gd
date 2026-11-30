@@ -180,6 +180,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("ui_cancel"):
+		ControllerUIHelper.play_ui_sfx("ui_cancel")
 		if is_reset_dialog_open():
 			cancel_reset()
 		else:
@@ -206,6 +207,7 @@ func open_settings(initial_tab: String = "Graphics") -> void:
 	visible = true
 	select_tab(initial_tab)
 	refresh_from_settings()
+	ControllerUIHelper.animate_modal_open(_main_panel)
 
 
 func close_settings() -> void:
@@ -352,16 +354,7 @@ func _get_current_zone() -> Terms.ZoneId:
 
 
 func _make_style(border_col: Color, bg_col: Color, pad: float = 10.0) -> StyleBoxFlat:
-	var s: StyleBoxFlat = StyleBoxFlat.new()
-	s.bg_color = bg_col
-	s.border_color = border_col
-	s.set_border_width_all(2 if SettingsManager.high_contrast_mode else 1)
-	s.set_corner_radius_all(8)
-	s.content_margin_left = pad
-	s.content_margin_right = pad
-	s.content_margin_top = pad * 0.8
-	s.content_margin_bottom = pad * 0.8
-	return s
+	return ControllerUIHelper.make_panel_style(border_col, bg_col, 10, pad, pad * 0.8, 2 if SettingsManager.high_contrast_mode else 1)
 
 
 func _ensure_ui() -> void:

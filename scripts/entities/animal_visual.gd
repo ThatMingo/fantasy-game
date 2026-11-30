@@ -909,7 +909,12 @@ func _update_rigged_animation(_delta: float, speed_ratio: float, is_sprinting: b
 		root_pivot.scale = Vector3(pulse, 1.0 / pulse, pulse)
 
 	if tail_pivot != null:
-		tail_pivot.rotation_degrees = Vector3(16.0, sin(_anim_time * 5.2) * 18.0, 0.0)
+		var wag_speed: float = 9.0 if speed_ratio > 0.2 else 4.8
+		tail_pivot.rotation_degrees = Vector3(16.0, sin(_anim_time * wag_speed) * 18.0, 0.0)
+
+	if head_pivot != null:
+		var ear_bob: float = sin(_anim_time * (10.0 if is_sprinting else (7.0 if speed_ratio > 0.1 else 2.5)))
+		head_pivot.rotation_degrees = Vector3(ear_bob * (4.0 if speed_ratio > 0.1 else 2.6), sin(_anim_time * 1.2) * 2.5, ear_bob * 1.8)
 
 	if _attack_timer > 0.0:
 		var prog: float = 1.0 - (_attack_timer / _attack_duration)
@@ -937,6 +942,9 @@ func _update_rigged_animation(_delta: float, speed_ratio: float, is_sprinting: b
 		_play_anim_if_changed("walk", 0.10, clampf(speed_ratio * 1.35, 0.7, 1.35))
 	else:
 		_play_anim_if_changed("idle", 0.14, 1.0)
+		if _hurt_timer <= 0.0 and _parry_timer <= 0.0 and not _telegraph_active:
+			var breath: float = sin(_anim_time * 2.4) * 0.018
+			root_pivot.scale = Vector3(1.0 - breath * 0.45, 1.0 + breath, 1.0 - breath * 0.45)
 
 
 func _play_anim_if_changed(clip: String, blend: float, speed_scale: float) -> void:
