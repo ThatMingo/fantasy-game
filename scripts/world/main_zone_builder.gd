@@ -154,6 +154,7 @@ static func build(parent: Node3D = null) -> Dictionary:
 
 	_add_static_box(ground_group, "PlazaGround", Vector3(-3.0, -0.30, -4.25), Vector3(27.0, 0.60, 36.5), mat_plaza)
 	_add_static_box(ground_group, "GateApproachFloor", Vector3(0.0, -0.30, 17.0), Vector3(20.0, 0.60, 6.0), mat_cobble_road)
+	_add_static_box(ground_group, "GateBorderSafetyFloor", Vector3(0.0, -0.32, 17.0), Vector3(104.0, 0.64, 7.2), mat_cobble_road, false)
 	_add_visual_box(ground_group, "GateAvenue", Vector3(0.0, 0.015, 2.25), Vector3(5.6, 0.03, 35.5), mat_cobble_road, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	_add_visual_box(ground_group, "WestPromenadeRoad", Vector3(-20.0, 0.015, -4.0), Vector3(24.0, 0.03, 4.4), mat_cobble_road, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 
@@ -262,6 +263,8 @@ static func build(parent: Node3D = null) -> Dictionary:
 	_add_static_box(bounds_group, "EastTerraceParapet", Vector3(34.2, 1.85, -4.75), Vector3(0.8, 0.9, 35.5), mat_stone_wall, false)
 	_add_static_box(bounds_group, "SouthWallWest", Vector3(-27.3, 1.2, 14.5), Vector3(41.4, 2.4, 1.8), mat_stone_wall, false)
 	_add_static_box(bounds_group, "SouthWallEast", Vector3(20.55, 1.5, 14.5), Vector3(27.9, 3.0, 1.8), mat_stone_wall, false)
+	_add_static_box(bounds_group, "GateCorridorWest", Vector3(-6.4, 1.4, 17.5), Vector3(1.6, 2.8, 6.6), mat_stone_wall, false)
+	_add_static_box(bounds_group, "GateCorridorEast", Vector3(6.4, 1.4, 17.5), Vector3(1.6, 2.8, 6.6), mat_stone_wall, false)
 	_build_kenney_wall_row(bounds_group, "SouthCastleWallWest", Vector3(-27.3, 0.0, 14.5), 40.0)
 	_build_kenney_wall_row(bounds_group, "SouthCastleWallEast", Vector3(20.55, 0.0, 14.5), 26.0)
 	_build_hedge_row(bounds_group, Vector3(-13.5, 0.0, 12.8), 14.0)

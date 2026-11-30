@@ -1422,6 +1422,15 @@ func enter_title_screen() -> void:
 	WorldState.set_paused(false, 0)
 	if interior_manager != null and not interior_manager.get_current_building_id().is_empty():
 		interior_manager.exit_current_building(true)
+	var title_spawns: Array = _main_data.get("player_spawns", [Vector3(-2.0, 0.2, -2.0)]) as Array
+	for idx: int in range(player_nodes.size()):
+		var p_node: PlayerCharacter = player_nodes[idx]
+		if is_instance_valid(p_node):
+			var sp: Vector3 = title_spawns[idx] as Vector3 if idx < title_spawns.size() else Vector3(-2.0 + float(idx) * 2.0, 0.2, -2.0)
+			p_node.velocity = Vector3.ZERO
+			p_node.global_position = sp
+	if camera_rig != null:
+		camera_rig.snap_to_targets()
 	if hud != null:
 		hud.visible = false
 	if personal_menu_overlay != null:

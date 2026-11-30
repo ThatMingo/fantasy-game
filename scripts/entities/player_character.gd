@@ -83,6 +83,7 @@ var _drop_counter: int = 0
 var _hitstop_timer: float = 0.0
 var _dodge_mid_puff_spawned: bool = false
 var _sprint_puff_timer: float = 0.0
+var _last_safe_pos: Vector3 = Vector3(0.0, 0.25, -2.0)
 
 
 func _ready() -> void:
@@ -430,6 +431,11 @@ func _apply_gravity_and_slide(delta: float) -> void:
 	elif velocity.y < 0.0:
 		velocity.y = -0.1
 	move_and_slide()
+	if is_on_floor() and global_position.y >= -1.5:
+		_last_safe_pos = global_position
+	elif global_position.y < -12.0:
+		velocity = Vector3.ZERO
+		global_position = _last_safe_pos + Vector3(0.0, 0.35, 0.0)
 
 
 func _play_ability_cast_feedback(slot_idx: int) -> void:
