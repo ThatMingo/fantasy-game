@@ -29,8 +29,10 @@ var housing_system: HousingSystem
 var guild_system: GuildSystem
 var arena_training_system: ArenaTrainingSystem
 
-# UI CanvasLayer overlays + Title Screen + Debug Menu
+# UI CanvasLayer overlays + Title Screen + Personal Menus + Couch Join + Debug Menu
 var title_screen_ui: TitleScreenUI
+var personal_menu_overlay: PersonalMenuOverlay
+var couch_join_panel: CouchJoinPanel
 var character_creation_ui: CharacterCreationUI
 var ability_roll_ui: AbilityRollUI
 var inventory_shop_ui: InventoryShopUI
@@ -253,6 +255,30 @@ func _attach_ui_overlays() -> void:
 		title_screen_ui.settings_requested.connect(_on_title_settings_requested)
 	if not title_screen_ui.quit_requested.is_connected(_on_title_quit_requested):
 		title_screen_ui.quit_requested.connect(_on_title_quit_requested)
+
+	personal_menu_overlay = PersonalMenuOverlay.new()
+	personal_menu_overlay.name = "PersonalMenuOverlay"
+	add_child(personal_menu_overlay)
+	personal_menu_overlay.setup(
+		inventory_manager,
+		ability_roll_system,
+		passive_engine,
+		_get_player_drop_position
+	)
+	if not personal_menu_overlay.item_action_performed.is_connected(_on_personal_menu_item_action):
+		personal_menu_overlay.item_action_performed.connect(_on_personal_menu_item_action)
+	if not personal_menu_overlay.stats_updated.is_connected(_on_character_stats_updated):
+		personal_menu_overlay.stats_updated.connect(_on_character_stats_updated)
+	if not personal_menu_overlay.ability_updated.is_connected(_on_personal_menu_ability_updated):
+		personal_menu_overlay.ability_updated.connect(_on_personal_menu_ability_updated)
+	if not personal_menu_overlay.leave_party_requested.is_connected(leave_guest_player):
+		personal_menu_overlay.leave_party_requested.connect(leave_guest_player)
+
+	couch_join_panel = CouchJoinPanel.new()
+	couch_join_panel.name = "CouchJoinPanel"
+	add_child(couch_join_panel)
+	if not couch_join_panel.guest_joined.is_connected(_on_couch_guest_joined):
+		couch_join_panel.guest_joined.connect(_on_couch_guest_joined)
 
 	character_creation_ui = CharacterCreationUI.new()
 	character_creation_ui.name = "CharacterCreationUI"
@@ -587,51 +613,60 @@ func _spawn_players(spawns: Array[Vector3]) -> void:
 	var profiles: Array[CoopSession.PlayerProfile] = CoopSession.get_all_players()
 	for i: int in range(profiles.size()):
 		var profile: CoopSession.PlayerProfile = profiles[i]
-		var player: PlayerCharacter = PlayerCharacter.new()
-		player.name = "Player_%d_%s" % [profile.player_id, profile.display_name]
-		player.player_id = profile.player_id
 		var spawn_pos: Vector3 = spawns[i] if i < spawns.size() else Vector3(-2.0 + float(i) * 2.0, 0.2, -2.0)
-		player.position = spawn_pos
-		players_container.add_child(player)
-		player.setup(profile.player_id)
-
-		var hurtbox: Hurtbox = Hurtbox.new()
-		hurtbox.name = "Hurtbox"
-		player.add_child(hurtbox)
-		hurtbox.set_owner_actor(player)
-		hurtbox.configure_shape(0.48, 1.35, Vector3(0.0, 0.72, 0.0))
-
-		var status_comp: StatusComponent = StatusComponent.new()
-		status_comp.name = "StatusComponent"
-		player.add_child(status_comp)
-		status_comp.set_owner_actor(player)
-
-		var runner: AbilityRunner = AbilityRunner.new()
-		runner.name = "AbilityRunner"
-		player.add_child(runner)
-		runner.setup(profile.player_id, player)
-		ability_runners[profile.player_id] = runner
-
-		var melee_hitbox: Hitbox = Hitbox.new()
-		melee_hitbox.name = "MeleeHitbox"
-		player.add_child(melee_hitbox)
-		melee_hitbox.set_owner_actor(player)
-		_player_hitboxes[profile.player_id] = melee_hitbox
-
-		if not player.basic_attack_triggered.is_connected(_on_player_basic_attack):
-			player.basic_attack_triggered.connect(_on_player_basic_attack)
-		if not player.heavy_attack_triggered.is_connected(_on_player_heavy_attack):
-			player.heavy_attack_triggered.connect(_on_player_heavy_attack)
-		if not player.ability_triggered.is_connected(_on_player_ability_triggered):
-			player.ability_triggered.connect(_on_player_ability_triggered)
-		if not player.synergy_requested.is_connected(_on_player_synergy_requested):
-			player.synergy_requested.connect(_on_player_synergy_requested)
-
-		actor_map[player.actor_id] = player
-		player_nodes.append(player)
-		zone_manager.update_player_location(profile.player_id, player.global_position)
+		_spawn_single_player(profile, spawn_pos)
 	if hud != null:
 		hud.set_ability_runners(ability_runners)
+
+
+func _spawn_single_player(profile: CoopSession.PlayerProfile, spawn_pos: Vector3) -> PlayerCharacter:
+	if profile == null:
+		return null
+	var player: PlayerCharacter = PlayerCharacter.new()
+	player.name = "Player_%d_%s" % [profile.player_id, profile.display_name]
+	player.player_id = profile.player_id
+	player.position = spawn_pos
+	players_container.add_child(player)
+	player.setup(profile.player_id)
+
+	var hurtbox: Hurtbox = Hurtbox.new()
+	hurtbox.name = "Hurtbox"
+	player.add_child(hurtbox)
+	hurtbox.set_owner_actor(player)
+	hurtbox.configure_shape(0.48, 1.35, Vector3(0.0, 0.72, 0.0))
+
+	var status_comp: StatusComponent = StatusComponent.new()
+	status_comp.name = "StatusComponent"
+	player.add_child(status_comp)
+	status_comp.set_owner_actor(player)
+
+	var runner: AbilityRunner = AbilityRunner.new()
+	runner.name = "AbilityRunner"
+	player.add_child(runner)
+	runner.setup(profile.player_id, player)
+	ability_runners[profile.player_id] = runner
+
+	var melee_hitbox: Hitbox = Hitbox.new()
+	melee_hitbox.name = "MeleeHitbox"
+	player.add_child(melee_hitbox)
+	melee_hitbox.set_owner_actor(player)
+	_player_hitboxes[profile.player_id] = melee_hitbox
+
+	if not player.basic_attack_triggered.is_connected(_on_player_basic_attack):
+		player.basic_attack_triggered.connect(_on_player_basic_attack)
+	if not player.heavy_attack_triggered.is_connected(_on_player_heavy_attack):
+		player.heavy_attack_triggered.connect(_on_player_heavy_attack)
+	if not player.ability_triggered.is_connected(_on_player_ability_triggered):
+		player.ability_triggered.connect(_on_player_ability_triggered)
+	if not player.synergy_requested.is_connected(_on_player_synergy_requested):
+		player.synergy_requested.connect(_on_player_synergy_requested)
+
+	actor_map[player.actor_id] = player
+	player_nodes.append(player)
+	zone_manager.update_player_location(profile.player_id, player.global_position)
+	if hud != null:
+		hud.set_ability_runners(ability_runners)
+	return player
 
 
 func _connect_global_events() -> void:
@@ -665,6 +700,8 @@ func _connect_global_events() -> void:
 		InputRouter.open_abilities_requested.connect(_on_input_open_abilities)
 	if not InputRouter.zoom_step_requested.is_connected(_on_input_zoom_step):
 		InputRouter.zoom_step_requested.connect(_on_input_zoom_step)
+	if not InputRouter.unassigned_join_requested.is_connected(_on_unassigned_join_requested):
+		InputRouter.unassigned_join_requested.connect(_on_unassigned_join_requested)
 
 
 func _disconnect_global_events() -> void:
@@ -698,6 +735,8 @@ func _disconnect_global_events() -> void:
 		InputRouter.open_abilities_requested.disconnect(_on_input_open_abilities)
 	if InputRouter.zoom_step_requested.is_connected(_on_input_zoom_step):
 		InputRouter.zoom_step_requested.disconnect(_on_input_zoom_step)
+	if InputRouter.unassigned_join_requested.is_connected(_on_unassigned_join_requested):
+		InputRouter.unassigned_join_requested.disconnect(_on_unassigned_join_requested)
 
 
 func _physics_process(_delta: float) -> void:
@@ -1132,7 +1171,9 @@ func _on_party_wiped(respawn_position: Vector3) -> void:
 
 
 func _on_pause_toggled(paused: bool, _source_player_id: int) -> void:
-	get_tree().paused = paused
+	# Per design/settings.md: solo & couch-only pause locally; online/hybrid do NOT pause shared world
+	var is_couch_only: bool = CoopSession.get_local_players().size() == CoopSession.get_player_count()
+	get_tree().paused = paused and is_couch_only
 
 
 func _on_hud_open_character() -> void:
@@ -1383,6 +1424,10 @@ func enter_title_screen() -> void:
 		interior_manager.exit_current_building(true)
 	if hud != null:
 		hud.visible = false
+	if personal_menu_overlay != null:
+		personal_menu_overlay.close_all()
+	if couch_join_panel != null:
+		couch_join_panel.close_all()
 	InputRouter.clear_all_personal_ui_states()
 	if title_screen_ui != null:
 		title_screen_ui.open_title(save_manager)
@@ -1608,31 +1653,133 @@ func _on_input_map_requested(player_id: int) -> void:
 func _on_input_open_inventory(player_id: int) -> void:
 	if _is_any_modal_open() or WorldState.is_paused:
 		return
-	if inventory_shop_ui != null:
-		var prof: CoopSession.PlayerProfile = CoopSession.get_player(player_id)
-		var cur_zone: Terms.ZoneId = prof.current_zone if prof != null else Terms.ZoneId.MAIN_ZONE
-		inventory_shop_ui.open_inventory(prof, InventoryShopUI.TabIndex.EQUIPMENT, cur_zone)
+	if personal_menu_overlay != null:
+		personal_menu_overlay.open_for_player(player_id, PersonalMenuOverlay.KIND_INVENTORY, 0)
 
 
 func _on_input_open_character(player_id: int) -> void:
 	if _is_any_modal_open() or WorldState.is_paused:
 		return
-	if character_creation_ui != null:
-		var prof: CoopSession.PlayerProfile = CoopSession.get_player(player_id)
-		if prof != null and prof.current_zone == Terms.ZoneId.MAIN_ZONE:
-			character_creation_ui.open_stat_redistribution(player_id)
-		else:
-			character_creation_ui.open_creation(CoopSession.get_player_count(), true)
+	if personal_menu_overlay != null:
+		personal_menu_overlay.open_for_player(player_id, PersonalMenuOverlay.KIND_CHARACTER, 0)
 
 
 func _on_input_open_abilities(player_id: int) -> void:
 	if _is_any_modal_open() or WorldState.is_paused:
 		return
-	if ability_roll_ui != null:
-		if WorldState.get_pending_ability_roll_count(player_id) > 0:
-			ability_roll_ui.open_roll_modal(player_id)
-		else:
-			ability_roll_ui.open_library_tab(player_id)
+	if personal_menu_overlay != null:
+		personal_menu_overlay.open_for_player(player_id, PersonalMenuOverlay.KIND_ABILITIES, 0)
+
+
+func _on_personal_menu_item_action(_player_id: int, action_name: String, details: Dictionary) -> void:
+	_on_inventory_item_action(action_name, details)
+
+
+func _on_personal_menu_ability_updated(_player_id: int) -> void:
+	if hud != null:
+		hud.refresh_hud()
+
+
+func _on_unassigned_join_requested(device_id: int) -> void:
+	if _in_title_screen or _is_any_modal_open() or WorldState.is_paused:
+		return
+	if couch_join_panel == null:
+		return
+	var p0: CoopSession.PlayerProfile = CoopSession.get_player(0)
+	var party_zone: Terms.ZoneId = p0.current_zone if p0 != null else Terms.ZoneId.MAIN_ZONE
+	if party_zone != Terms.ZoneId.MAIN_ZONE:
+		EventBus.notification_banner.emit(
+			"Couch Join Unavailable",
+			"Friends can only join the party in the Main Zone.",
+			Color(0.95, 0.72, 0.34)
+		)
+		return
+	if CoopSession.get_player_count() + couch_join_panel.get_open_count() >= CoopSession.max_players:
+		EventBus.notification_banner.emit(
+			"Party Full",
+			"Maximum of %d players already in party." % CoopSession.max_players,
+			Color(0.95, 0.62, 0.34)
+		)
+		return
+	couch_join_panel.open_for_device(device_id, save_manager)
+
+
+func _on_couch_guest_joined(device_id: int, guest_ref: RefCounted) -> void:
+	if guest_ref == null or not (guest_ref is CoopSession.PlayerProfile):
+		return
+	var guest_prof: CoopSession.PlayerProfile = guest_ref as CoopSession.PlayerProfile
+	var p0: CoopSession.PlayerProfile = CoopSession.get_player(0)
+	var party_zone: Terms.ZoneId = p0.current_zone if p0 != null else Terms.ZoneId.MAIN_ZONE
+	if party_zone != Terms.ZoneId.MAIN_ZONE:
+		return
+	guest_prof.player_id = CoopSession.get_next_available_player_id()
+	guest_prof.is_local = true
+	guest_prof.is_guest = true
+	guest_prof.current_zone = Terms.ZoneId.MAIN_ZONE
+	guest_prof.current_subzone = Terms.SubzoneId.SUNLIT_PLAZA
+	if guest_prof.hp <= 0.0 or guest_prof.is_downed:
+		guest_prof.is_downed = false
+		guest_prof.hp = guest_prof.get_effective_max_hp()
+		guest_prof.stamina = guest_prof.get_effective_max_stamina()
+		guest_prof.mana = guest_prof.get_effective_max_mana()
+
+	if not CoopSession.join_party(guest_prof, Terms.ZoneId.MAIN_ZONE):
+		return
+	CoopSession.reindex_local_slots()
+	housing_system.ensure_starting_home(guest_prof)
+
+	var anchor: Vector3 = Vector3(-2.0, 0.2, -2.0)
+	if not player_nodes.is_empty() and is_instance_valid(player_nodes[0]):
+		anchor = player_nodes[0].global_position
+	var offset: Vector3 = Vector3(1.8 * float(guest_prof.local_slot), 0.0, 0.8)
+	_spawn_single_player(guest_prof, anchor + offset)
+	InputRouter.assign_device_to_player(guest_prof.player_id, device_id)
+	sync_camera_targets()
+	if personal_menu_overlay != null:
+		personal_menu_overlay.relayout_all()
+	if hud != null:
+		hud.refresh_hud()
+	if save_manager != null:
+		save_manager.save_guest_character(guest_prof)
+	EventBus.notification_banner.emit(
+		"%s Joined!" % guest_prof.display_name,
+		"Player %d joined as Guest (%s)." % [guest_prof.local_slot + 1, Terms.species_name(guest_prof.species)],
+		Color(0.56, 0.90, 0.62)
+	)
+
+
+func leave_guest_player(player_id: int) -> bool:
+	var prof: CoopSession.PlayerProfile = CoopSession.get_player(player_id)
+	if prof == null or not prof.is_guest:
+		return false
+	var guest_name: String = prof.display_name
+	if save_manager != null:
+		save_manager.save_guest_character(prof)
+	if personal_menu_overlay != null:
+		personal_menu_overlay.close_for_player(player_id)
+
+	var p_node: PlayerCharacter = get_player_node(player_id)
+	if p_node != null and is_instance_valid(p_node):
+		actor_map.erase(p_node.actor_id)
+		_player_hitboxes.erase(player_id)
+		ability_runners.erase(player_id)
+		player_nodes.erase(p_node)
+		p_node.queue_free()
+
+	CoopSession.leave_party(player_id)
+	InputRouter.unassign_player_device(player_id)
+	sync_camera_targets()
+	if personal_menu_overlay != null:
+		personal_menu_overlay.relayout_all()
+	if hud != null:
+		hud.set_ability_runners(ability_runners)
+		hud.refresh_hud()
+	EventBus.notification_banner.emit(
+		"%s Left Party" % guest_name,
+		"Guest character saved.",
+		Color(0.84, 0.82, 0.72)
+	)
+	return true
 
 
 func _on_input_zoom_step(delta_zoom: float) -> void:
