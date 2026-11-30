@@ -1583,10 +1583,11 @@ func _on_time_fast_forward_toggled(_enabled: bool, _time_scale: float) -> void:
 
 
 func _on_pause_toggled(paused: bool, _source_player_id: int) -> void:
+	var show_overlay: bool = paused and WorldState.pause_shows_menu
 	if _pause_overlay != null:
-		_pause_overlay.visible = paused
+		_pause_overlay.visible = show_overlay
 	_sync_pause_buttons()
-	if paused:
+	if show_overlay:
 		refocus_pause_menu()
 		ControllerUIHelper.animate_modal_open(_pause_panel)
 
@@ -1657,14 +1658,20 @@ func _on_player_prompt_family_changed(_player_id: int, _family: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _pause_overlay == null or not _pause_overlay.visible:
 		return
-	var ir: Node = get_tree().root.get_node_or_null("InputRouter") if is_inside_tree() else null
-	if ir != null and ir.has_method("is_gameplay_input_blocked"):
-		# Higher overlays handle ui_cancel first; only close pause if no higher CanvasLayer modal is visible
-		var parent_node: Node = get_parent()
-		if parent_node != null:
-			for child: Node in parent_node.get_children():
-				if child != self and child is CanvasLayer and (child as CanvasLayer).visible and (child as CanvasLayer).layer > layer:
-					return
+	# Higher modal overlays handle ui_cancel first; only close pause if no higher open modal is visible
+	var parent_node: Node = get_parent()
+	if parent_node != null:
+		for child: Node in parent_node.get_children():
+			if child == self or not (child is CanvasLayer):
+				continue
+			var cl: CanvasLayer = child as CanvasLayer
+			if not cl.visible or cl.layer <= layer:
+				continue
+			if cl.has_method("is_open") and not bool(cl.call("is_open")):
+				continue
+			if cl.has_method("is_any_open") and not bool(cl.call("is_any_open")):
+				continue
+			return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		_on_resume_pressed()
 		get_viewport().set_input_as_handled()

@@ -34,6 +34,7 @@ var is_fast_forward: bool = false
 
 var difficulty: Terms.DifficultyMode = Terms.DifficultyMode.NORMAL
 var is_paused: bool = false
+var pause_shows_menu: bool = false
 var defeated_enemy_ids: Dictionary = {}
 var defeated_story_bosses: Dictionary = {}
 var enemy_zone_map: Dictionary = {}
@@ -66,6 +67,7 @@ func reset_state() -> void:
 	is_fast_forward = false
 	difficulty = Terms.DifficultyMode.NORMAL
 	is_paused = false
+	pause_shows_menu = false
 	pvp_arena_bounds = AABB(Vector3(-42.0, -2.0, -34.0), Vector3(20.0, 12.0, 20.0))
 	training_grounds_bounds = AABB(Vector3(17.0, -1.0, -14.0), Vector3(11.0, 8.0, 18.0))
 	_register_default_fast_travel_points()
@@ -339,8 +341,10 @@ func get_time_formatted() -> String:
 	return "%02d:%02d" % [h, m]
 
 
-func set_paused(paused: bool, source_player_id: int = 0) -> void:
-	if is_paused == paused:
+func set_paused(paused: bool, source_player_id: int = 0, show_pause_menu: bool = true) -> void:
+	var next_show_menu: bool = paused and show_pause_menu
+	if is_paused == paused and pause_shows_menu == next_show_menu:
 		return
 	is_paused = paused
+	pause_shows_menu = next_show_menu
 	EventBus.pause_toggled.emit(is_paused, source_player_id)

@@ -401,6 +401,7 @@ func _ensure_fade_overlay() -> void:
 	_fade_layer.name = "InteriorTransitionFade"
 	_fade_layer.layer = 35
 	_fade_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_fade_layer.visible = false
 	host.add_child(_fade_layer)
 
 	_fade_rect = ColorRect.new()
@@ -608,6 +609,8 @@ func _transition_with_fade(midpoint_fn: Callable) -> void:
 
 
 func _fade_transition_async(midpoint_fn: Callable) -> void:
+	if _fade_layer != null:
+		_fade_layer.visible = true
 	if _fade_rect != null:
 		var tw_in: Tween = create_tween()
 		tw_in.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -623,6 +626,8 @@ func _fade_transition_async(midpoint_fn: Callable) -> void:
 		tw_out.tween_property(_fade_rect, "color:a", 0.0, FADE_HALF_DURATION)
 		await tw_out.finished
 
+	if _fade_layer != null:
+		_fade_layer.visible = false
 	_is_transitioning = false
 
 

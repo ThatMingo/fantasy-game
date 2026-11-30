@@ -58,8 +58,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	var parent_node: Node = get_parent()
 	if parent_node != null:
 		for child: Node in parent_node.get_children():
-			if child != self and child is CanvasLayer and (child as CanvasLayer).visible and (child as CanvasLayer).layer > layer:
-				return
+			if child == self or not (child is CanvasLayer):
+				continue
+			var cl: CanvasLayer = child as CanvasLayer
+			if not cl.visible or cl.layer <= layer:
+				continue
+			if cl.has_method("is_open") and not bool(cl.call("is_open")):
+				continue
+			return
 	if event.is_action_pressed("ui_cancel"):
 		if _confirm_overlay != null and _confirm_overlay.visible:
 			_cancel_delete()

@@ -28,6 +28,7 @@ var _panels: Dictionary = {}
 func _init() -> void:
 	layer = 17
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
 
 
 func _ready() -> void:
@@ -131,6 +132,7 @@ func open_for_device(device_id: int, save_mgr: SaveManager = null) -> bool:
 		"name_idx": joining_slot % GUEST_PRESET_NAMES.size(),
 	}
 	_panels[device_id] = state
+	visible = true
 	_apply_region_layout(device_id)
 	_rebuild_panel(device_id)
 
@@ -149,6 +151,7 @@ func close_for_device(device_id: int, emit_cancel: bool = true) -> void:
 			panel.get_parent().remove_child(panel)
 		panel.queue_free()
 	_panels.erase(device_id)
+	visible = not _panels.is_empty()
 	var ir: Node = _autoload("InputRouter")
 	if ir != null and ir.has_method("set_device_personal_ui_active"):
 		ir.call("set_device_personal_ui_active", device_id, false)
@@ -160,6 +163,7 @@ func close_all() -> void:
 	var devs: Array = _panels.keys()
 	for d_val: Variant in devs:
 		close_for_device(int(d_val), false)
+	visible = false
 
 
 func _apply_region_layout(device_id: int) -> void:

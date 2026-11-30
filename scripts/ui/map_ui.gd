@@ -150,7 +150,7 @@ func open_map(
 	# Local Couch Play pauses locally; Online/Hybrid co-op does not pause shared world.
 	var ws: Node = _get_autoload("WorldState")
 	if _is_couch_only and ws != null and not bool(ws.get("is_paused")):
-		ws.call("set_paused", true, player_id)
+		ws.call("set_paused", true, player_id, false)
 		if is_inside_tree():
 			get_tree().paused = true
 		_paused_by_map = true

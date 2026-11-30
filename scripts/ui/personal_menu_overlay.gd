@@ -30,6 +30,7 @@ var _panels: Dictionary = {}
 func _init() -> void:
 	layer = 16
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
 
 
 func _ready() -> void:
@@ -56,7 +57,7 @@ static func _autoload(node_name: String) -> Node:
 
 static func get_player_region_anchors(slot_index: int, total_slots: int) -> Rect2:
 	if total_slots <= 1:
-		return Rect2(0.10, 0.08, 0.80, 0.82)
+		return Rect2(0.10, 0.14, 0.80, 0.74)
 	if total_slots == 2:
 		if slot_index <= 0:
 			return Rect2(0.01, 0.06, 0.48, 0.86)
@@ -170,6 +171,7 @@ func open_for_player(player_id: int, menu_kind: String, initial_tab: int = 0) ->
 			state["roll_options"] = _ability_roll_system.open_ability_roll(profile)
 
 	_panels[player_id] = state
+	visible = true
 	_apply_region_layout(player_id)
 	_rebuild_panel_contents(player_id)
 
@@ -186,6 +188,7 @@ func close_for_player(player_id: int) -> void:
 		return
 	_destroy_panel_node(player_id)
 	_panels.erase(player_id)
+	visible = not _panels.is_empty()
 	var ir: Node = _autoload("InputRouter")
 	if ir != null and ir.has_method("set_player_personal_ui_active"):
 		ir.call("set_player_personal_ui_active", player_id, false)
@@ -196,6 +199,7 @@ func close_all() -> void:
 	var pids: Array = _panels.keys()
 	for pid_val: Variant in pids:
 		close_for_player(int(pid_val))
+	visible = false
 
 
 func relayout_all() -> void:
