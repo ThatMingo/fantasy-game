@@ -54,6 +54,7 @@ var _known_joypads: Dictionary = {}
 
 # Per-device raw input tracking (merges hardware polling + InputEvent injection for tests/MCP)
 var _device_buttons: Dictionary = {}
+var _device_button_queued_press: Dictionary = {}
 var _device_axes: Dictionary = {}
 var _latched_buttons: Dictionary = {}
 var _latched_axes: Dictionary = {}
@@ -134,6 +135,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 			assign_device_to_player(0, device)
 	else:
 		_device_buttons.erase(device)
+		_device_button_queued_press.erase(device)
 		_device_axes.erase(device)
 		_latched_buttons.erase(device)
 		_latched_axes.erase(device)
@@ -508,6 +510,7 @@ func _latch_all_devices() -> void:
 func _latch_device_inputs(dev: int) -> void:
 	if dev < 0:
 		return
+	_device_button_queued_press.erase(dev)
 	var btn_latch: Dictionary = {}
 	for btn_idx: int in range(25):
 		if _get_raw_device_button(dev, btn_idx):
@@ -575,6 +578,10 @@ func _get_raw_device_button(dev: int, btn: int) -> bool:
 
 
 func _get_device_button(dev: int, btn: int) -> bool:
+	if _device_button_queued_press.has(dev):
+		var qmap: Dictionary = _device_button_queued_press[dev] as Dictionary
+		if bool(qmap.get(btn, false)) and not _is_button_latched(dev, btn):
+			return true
 	var raw: bool = _get_raw_device_button(dev, btn)
 	if not raw:
 		if _latched_buttons.has(dev):
@@ -699,6 +706,10 @@ func _input(event: InputEvent) -> void:
 				return
 			InputContext.GAMEPLAY:
 				_consume_input()
+				if jb_ev.pressed and not _is_button_latched(dev, btn):
+					if not _device_button_queued_press.has(dev):
+						_device_button_queued_press[dev] = {}
+					(_device_button_queued_press[dev] as Dictionary)[btn] = true
 				if jb_ev.pressed and owner_pid < 0 and btn == JOY_BUTTON_START and not _is_button_latched(dev, btn):
 					var sel_held: bool = _get_raw_device_button(dev, JOY_BUTTON_BACK) or _get_raw_device_button(dev, JOY_BUTTON_TOUCHPAD_INDEX)
 					if not sel_held:
@@ -842,6 +853,7 @@ func _physics_process(delta: float) -> void:
 			_heavy_just_pressed[pid] = false
 		else:
 			_current_frames[pid] = _poll_local_player(pid, profile.local_slot, delta)
+	_device_button_queued_press.clear()
 
 
 func _process_personal_ui_navigation(delta: float) -> void:
@@ -1305,6 +1317,7 @@ func clear_injected_frames(player_id: int = -1) -> void:
 func reset_router_state() -> void:
 	_injected_frames.clear()
 	_device_buttons.clear()
+	_device_button_queued_press.clear()
 	_device_axes.clear()
 	_latched_buttons.clear()
 	_latched_axes.clear()
