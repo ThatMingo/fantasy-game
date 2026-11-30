@@ -67,6 +67,8 @@
 - **Interaction prompts:** Show / Hide.
 - **Item labels:** Always / Nearby / On Demand.
 - Menu and UI navigation support controller, keyboard, and mouse, with automatic switching between active input methods.
+- **Button glyphs per player:** each couch player sees button prompts for their own controller (PlayStation, Xbox, Steam or keyboard), detected automatically, with a per-player override in Settings.
+- **Contextual prompts, not a controls bar:** no permanent shared controls bar. Each player sees short context prompts (e.g. Talk, Open, Revive) near their own character or HUD, using their own glyphs.
 - **Menu wraparound:** On / Off; when enabled, navigating past the end of a menu wraps to the beginning.
 
 ### Accessibility
@@ -118,6 +120,7 @@
 
 - **Single-player:** Opening a map or the pause menu pauses gameplay.
 - **Couch-only co-op:** When a player opens a map, that player's personal World Map or Zone Map is shown on the shared screen, and gameplay pauses for everyone locally. Opening the pause menu also pauses gameplay.
+- **Couch personal menus:** Inventory, Character, Abilities and other personal menus open on that player's own part of the screen (half or quarter) and do **not** pause gameplay for others. The map and pause menu follow the rules above.
 - **Online co-op:** Players access their own personal maps independently; opening maps or Settings does not automatically pause gameplay for others.
 - **Hybrid co-op:** Couch participants share a map screen when one opens a personal map; remote players can continue playing. Opening maps or Settings does not automatically pause the shared world.
 - **Online and hybrid group pause:** An optional pause can stop gameplay for everyone when all participants agree.

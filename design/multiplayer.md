@@ -8,6 +8,17 @@ Related multiplayer requirements are also in [settings.md](settings.md) (camera,
 - **Multiplayer communication:** No built-in voice chat or text chat is required or planned, including as a mandatory later feature. Players may use external communication applications.
 - **Joining and leaving:** Players may join a party only in the Main Zone. Players may leave at any time, including while exploring a Zone.
 
+## Profiles, characters and joining
+
+- **One game mode.** There is no separate singleplayer and multiplayer mode. Solo, couch, online and hybrid play use the same characters and saves; friends drop in and out.
+- **Player:** the machine owner. Up to **5 characters**, plus the shared Bank, unlocked species and Stitching Shop catalog across those 5 characters. No profile setup or naming is needed.
+- **Guests:** couch players who are not the machine owner use **Guest characters**. Up to **10 Guest characters** are stored on the machine, each identified by its character name so a friend can continue it next time. Guest characters share nothing: no Bank access, and unlocks belong to that Guest character only. When the Guest list is full, creating a new Guest character asks which existing Guest character to delete.
+- **Online friends** play their own Player characters from their own machine and save there.
+- **Game start:** the game opens on the **Title screen**: Continue (last played character), Characters (choose one of the 5 or create a new one), Join Online, Settings, Quit. No first-launch setup screens; everything adjustable is in Settings.
+- **New character:** Character Creation, then a short introduction, then the Main Zone. Character Creation has a **Skip introduction** option, switched on by default for every character after the Player's first.
+- **Couch join:** in the Main Zone, a player presses Options/Start on another controller. A join panel opens on that player's part of the screen: choose an existing Guest character or create a new one. The game keeps running for everyone else.
+- **Online party:** the host opens the party from the pause menu ("Open party"); friends use Join Online on their Title screen.
+
 ## Cooperative exploration
 
 - **Hybrid exploration:** Party members can separate within a Zone to explore, gather resources, and discover secrets independently. Major objectives and boss encounters encourage or require regrouping.
