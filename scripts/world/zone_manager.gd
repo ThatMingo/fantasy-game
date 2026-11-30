@@ -218,7 +218,7 @@ func update_player_location(player_id: int, world_pos: Vector3) -> Dictionary:
 	var coop: Node = _get_autoload("CoopSession")
 	var bus: Node = _get_autoload("EventBus")
 	var ws: Node = _get_autoload("WorldState")
-	var profile: Variant = coop.call("get_player", player_id) if coop != null else null
+	var profile: RefCounted = (coop.call("get_player", player_id) as RefCounted) if coop != null else null
 	if profile != null:
 		profile.set_meta("interior_building_id", building_id)
 		profile.set_meta("interior_label", building_label)
@@ -298,7 +298,7 @@ func get_player_location_display(player_id: int) -> String:
 	if not b_label.is_empty():
 		return "%s · %s" % [Terms.zone_name(Terms.ZoneId.MAIN_ZONE), b_label]
 	var coop: Node = _get_autoload("CoopSession")
-	var profile: Variant = coop.call("get_player", player_id) if coop != null else null
+	var profile: RefCounted = (coop.call("get_player", player_id) as RefCounted) if coop != null else null
 	if profile != null:
 		var z_str: String = Terms.zone_name(int(profile.get("current_zone")) as Terms.ZoneId)
 		var sz_str: String = Terms.subzone_name(int(profile.get("current_subzone")) as Terms.SubzoneId)
@@ -335,7 +335,7 @@ func discover_secret(player_id: int, secret_id: String, secret_data: Dictionary 
 		return false
 	var coop: Node = _get_autoload("CoopSession")
 	var bus: Node = _get_autoload("EventBus")
-	var profile: Variant = coop.call("get_player", player_id) if coop != null else null
+	var profile: RefCounted = (coop.call("get_player", player_id) as RefCounted) if coop != null else null
 	if profile == null:
 		return false
 
@@ -404,7 +404,7 @@ func fast_travel_to(player_id: int, point_id: String, move_whole_party: bool = f
 	if coop == null or ws == null:
 		return {"success": false, "reason": "missing_autoload"}
 
-	var profile: Variant = coop.call("get_player", player_id)
+	var profile: RefCounted = coop.call("get_player", player_id) as RefCounted
 	if profile == null:
 		return {"success": false, "reason": "invalid_player"}
 
@@ -412,14 +412,15 @@ func fast_travel_to(player_id: int, point_id: String, move_whole_party: bool = f
 	if not (point_id in unlocked):
 		return {"success": false, "reason": "not_discovered"}
 
-	var pt: Variant = ws.call("get_fast_travel_point", point_id)
+	var pt: RefCounted = ws.call("get_fast_travel_point", point_id) as RefCounted
 	if pt == null:
 		return {"success": false, "reason": "unknown_point"}
 
 	var target_pos: Vector3 = pt.get("position") as Vector3
 	if move_whole_party:
 		var all_players: Array = coop.call("get_all_players") as Array
-		for p: Variant in all_players:
+		for p_val: Variant in all_players:
+			var p: RefCounted = p_val as RefCounted
 			if p != null:
 				update_player_location(int(p.get("player_id")), target_pos)
 	else:

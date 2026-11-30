@@ -17,7 +17,7 @@ static func get_full_ability_pool() -> Array[CombatTypes.AbilityDef]:
 	return CombatTypes.get_all_abilities()
 
 
-static func get_ability_power_multiplier(profile: Variant, ability_id: String) -> float:
+static func get_ability_power_multiplier(profile: RefCounted, ability_id: String) -> float:
 	var def: CombatTypes.AbilityDef = CombatTypes.get_ability(ability_id)
 	if def == null:
 		return 1.0
@@ -27,7 +27,7 @@ static func get_ability_power_multiplier(profile: Variant, ability_id: String) -
 	return 1.0 + float(level - 1) * def.level_scaling_per_rank
 
 
-static func is_final_form(profile: Variant, ability_id: String) -> bool:
+static func is_final_form(profile: RefCounted, ability_id: String) -> bool:
 	var def: CombatTypes.AbilityDef = CombatTypes.get_ability(ability_id)
 	if def == null or profile == null:
 		return false
@@ -37,7 +37,7 @@ static func is_final_form(profile: Variant, ability_id: String) -> bool:
 	return int(profile.call("get_ability_level", ability_id)) >= def.max_level
 
 
-static func sync_library_with_equipped(profile: Variant) -> void:
+static func sync_library_with_equipped(profile: RefCounted) -> void:
 	if profile == null:
 		return
 	for ab_id: Variant in (profile.get("active_ability_ids") as Array):
@@ -46,7 +46,7 @@ static func sync_library_with_equipped(profile: Variant) -> void:
 		_ensure_library_entry(profile, str(ab_id))
 
 
-static func _ensure_library_entry(profile: Variant, ability_id: String) -> void:
+static func _ensure_library_entry(profile: RefCounted, ability_id: String) -> void:
 	if profile == null or ability_id.is_empty():
 		return
 	var def: CombatTypes.AbilityDef = CombatTypes.get_ability(ability_id)
@@ -62,7 +62,7 @@ static func _ensure_library_entry(profile: Variant, ability_id: String) -> void:
 		levels[ability_id] = clampi(int(levels[ability_id]), 1, def.max_level)
 
 
-func can_change_loadout(profile: Variant) -> bool:
+func can_change_loadout(profile: RefCounted) -> bool:
 	return profile != null and int(profile.get("current_zone")) == int(Terms.ZoneId.MAIN_ZONE)
 
 
@@ -79,7 +79,7 @@ func clear_pending_new_ability_swap(player_id: int) -> void:
 
 
 func equip_ability(
-	profile: Variant,
+	profile: RefCounted,
 	ability_id: String,
 	slot_idx: int,
 	allow_new_ability_swap: bool = false
@@ -130,7 +130,7 @@ func equip_ability(
 	return true
 
 
-func unequip_ability(profile: Variant, is_passive: bool, slot_idx: int) -> bool:
+func unequip_ability(profile: RefCounted, is_passive: bool, slot_idx: int) -> bool:
 	if profile == null or int(profile.get("current_zone")) != int(Terms.ZoneId.MAIN_ZONE):
 		return false
 	var equipped_list: Array[String] = (profile.get("passive_ability_ids") as Array[String]) if is_passive else (profile.get("active_ability_ids") as Array[String])
@@ -140,7 +140,7 @@ func unequip_ability(profile: Variant, is_passive: bool, slot_idx: int) -> bool:
 	return true
 
 
-func open_ability_roll(profile: Variant, rng_seed: int = -1) -> Array[Dictionary]:
+func open_ability_roll(profile: RefCounted, rng_seed: int = -1) -> Array[Dictionary]:
 	if profile == null:
 		return []
 	sync_library_with_equipped(profile)
@@ -153,7 +153,7 @@ func open_ability_roll(profile: Variant, rng_seed: int = -1) -> Array[Dictionary
 
 
 func generate_roll_options(
-	profile: Variant,
+	profile: RefCounted,
 	rng_seed: int = -1,
 	excluded_ids: Array[String] = []
 ) -> Array[Dictionary]:
@@ -203,7 +203,7 @@ func generate_roll_options(
 
 
 func reroll_options(
-	profile: Variant,
+	profile: RefCounted,
 	current_options: Array[Dictionary],
 	rng_seed: int = -1
 ) -> Array[Dictionary]:
@@ -222,7 +222,7 @@ func reroll_options(
 	return next_options
 
 
-func select_roll_option(profile: Variant, ability_id: String) -> Dictionary:
+func select_roll_option(profile: RefCounted, ability_id: String) -> Dictionary:
 	if profile == null:
 		return { "ok": false, "reason": "no_profile" }
 	var def: CombatTypes.AbilityDef = CombatTypes.get_ability(ability_id)
@@ -292,7 +292,7 @@ func select_roll_option(profile: Variant, ability_id: String) -> Dictionary:
 	}
 
 
-func _build_option_dict(profile: Variant, def: CombatTypes.AbilityDef) -> Dictionary:
+func _build_option_dict(profile: RefCounted, def: CombatTypes.AbilityDef) -> Dictionary:
 	var lib: Array[String] = profile.get("ability_library") as Array[String]
 	var owned: bool = def.id in lib
 	var cur_level: int = clampi(int(profile.call("get_ability_level", def.id)), 1, def.max_level) if owned else 0

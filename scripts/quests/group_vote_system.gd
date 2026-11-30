@@ -92,7 +92,8 @@ func _resolve_participants(p_participant_ids: Array[int]) -> Array[int]:
 	var coop: Node = _get_coop()
 	if coop != null:
 		var all_players: Array = coop.call("get_all_players") as Array
-		for prof: Variant in all_players:
+		for prof_val: Variant in all_players:
+			var prof: RefCounted = prof_val as RefCounted
 			if prof != null:
 				var pid: int = int(prof.get("player_id"))
 				if not (pid in result):

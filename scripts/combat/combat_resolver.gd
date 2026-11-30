@@ -295,7 +295,7 @@ static func build_weapon_damage_packet(
 	return pkt
 
 
-static func compute_effective_regen(profile: Variant, is_standing_still: bool = false) -> float:
+static func compute_effective_regen(profile: RefCounted, is_standing_still: bool = false) -> float:
 	if profile == null:
 		return 0.0
 	var total_regen: float = maxf(0.0, float(profile.get("health_regen_per_sec")))

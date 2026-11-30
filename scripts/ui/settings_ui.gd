@@ -487,11 +487,11 @@ func _ensure_ui() -> void:
 func _apply_menu_wraparound(buttons: Array[Button]) -> void:
 	if buttons.is_empty():
 		return
-	var wrap: bool = SettingsManager.menu_wraparound
+	var enable_wrap: bool = SettingsManager.menu_wraparound
 	for i: int in range(buttons.size()):
 		var prev_btn: Button = buttons[(i - 1 + buttons.size()) % buttons.size()]
 		var next_btn: Button = buttons[(i + 1) % buttons.size()]
-		if wrap:
+		if enable_wrap:
 			buttons[i].focus_neighbor_left = prev_btn.get_path()
 			buttons[i].focus_neighbor_right = next_btn.get_path()
 		else:

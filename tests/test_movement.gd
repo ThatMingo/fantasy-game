@@ -69,7 +69,7 @@ func _run_tests() -> void:
 	p2.position = Vector3(1.2, 0.1, 0.0)
 	test_root.add_child(p2)
 
-	var p1_profile: Variant = p1.get("profile")
+	var p1_profile: RefCounted = p1.get("profile") as RefCounted
 
 	# 1. Camera-relative isometric movement direction at 45° yaw
 	var right_dir: Vector3 = p1.call("camera_relative_dir", Vector2(1.0, 0.0)) as Vector3

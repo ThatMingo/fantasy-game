@@ -14,11 +14,11 @@ const ELEMENT_KEYS: Array[String] = [
 ]
 
 
-func evaluate(profile: Variant) -> Dictionary:
+func evaluate(profile: RefCounted) -> Dictionary:
 	return evaluate_profile(profile)
 
 
-static func evaluate_profile(profile: Variant) -> Dictionary:
+static func evaluate_profile(profile: RefCounted) -> Dictionary:
 	var elemental_bonuses: Dictionary = {}
 	for key: String in ELEMENT_KEYS:
 		elemental_bonuses[key] = 0.0
@@ -171,7 +171,7 @@ static func get_elemental_bonus(modifiers: Dictionary, damage_type: Terms.Damage
 	return float(elem.get(key, 0.0))
 
 
-static func apply_to_combat_stats(profile: Variant, base_stats: Dictionary) -> Dictionary:
+static func apply_to_combat_stats(profile: RefCounted, base_stats: Dictionary) -> Dictionary:
 	var mods: Dictionary = evaluate_profile(profile)
 	var merged: Dictionary = base_stats.duplicate(true)
 	var raw_attrs: Dictionary = merged.get("attributes", {}) as Dictionary

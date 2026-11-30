@@ -434,7 +434,7 @@ static func apply_focus_visuals_recursive(root: Node) -> void:
 		apply_focus_visuals_recursive(child)
 
 
-static func wire_focus_chain(controls: Array[Control], wrap: bool = true, vertical: bool = true) -> void:
+static func wire_focus_chain(controls: Array[Control], enable_wrap: bool = true, vertical: bool = true) -> void:
 	var active: Array[Control] = []
 	for ctrl: Control in controls:
 		if ctrl == null or not is_instance_valid(ctrl) or not ctrl.visible:
@@ -454,8 +454,8 @@ static func wire_focus_chain(controls: Array[Control], wrap: bool = true, vertic
 		var cur: Control = active[i]
 		var prev_ctrl: Control = active[(i - 1 + count) % count]
 		var next_ctrl: Control = active[(i + 1) % count]
-		var prev_path: NodePath = cur.get_path_to(prev_ctrl) if (wrap or i > 0) and cur.is_inside_tree() and prev_ctrl.is_inside_tree() else NodePath("")
-		var next_path: NodePath = cur.get_path_to(next_ctrl) if (wrap or i < count - 1) and cur.is_inside_tree() and next_ctrl.is_inside_tree() else NodePath("")
+		var prev_path: NodePath = cur.get_path_to(prev_ctrl) if (enable_wrap or i > 0) and cur.is_inside_tree() and prev_ctrl.is_inside_tree() else NodePath("")
+		var next_path: NodePath = cur.get_path_to(next_ctrl) if (enable_wrap or i < count - 1) and cur.is_inside_tree() and next_ctrl.is_inside_tree() else NodePath("")
 		if vertical:
 			cur.focus_neighbor_top = prev_path
 			cur.focus_neighbor_bottom = next_path

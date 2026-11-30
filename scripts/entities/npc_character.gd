@@ -146,7 +146,7 @@ func _handle_merchant_refill(player: PlayerCharacter) -> String:
 	if missing <= 0:
 		return "Your Healing Potions are topped off (%d/%d)! Safe travels!" % [profile.potion_charges, profile.max_potion_charges]
 
-	var affordable: int = mini(missing, int(profile.gold / cost_per_charge))
+	var affordable: int = mini(missing, int(floor(float(profile.gold) / float(cost_per_charge))))
 	if affordable <= 0:
 		return "Potion refills are %d Gold each here. Gather a few coins and come right back!" % cost_per_charge
 

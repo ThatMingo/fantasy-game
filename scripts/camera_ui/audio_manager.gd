@@ -210,7 +210,7 @@ func _fill_music_buffer(_delta: float) -> void:
 			mel_sample = (sin(_melody_phase * TAU) * 0.8 + sin(_melody_phase * TAU * 2.0) * 0.14) * mel_env * 0.16
 
 		# Warm soft root bass
-		var bass_freq: float = arp_table[(arp_idx / 6) * 6] * 0.5
+		var bass_freq: float = arp_table[int(floor(float(arp_idx) / 6.0)) * 6] * 0.5
 		_bass_phase = fmod(_bass_phase + bass_freq * dt, 1.0)
 		var bass_sample: float = sin(_bass_phase * TAU) * 0.11
 

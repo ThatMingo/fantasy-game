@@ -1199,7 +1199,7 @@ func _update_player_cards() -> void:
 		var ab2_prompt: String = ControllerUIHelper.get_prompt("ability_2")
 		var ab1_key: String = "[%s]" % ab1_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "[U]"
 		var ab2_key: String = "[%s]" % ab2_prompt if (i == 0 or ControllerUIHelper.get_active_family() != 3) else "[O]"
-		var runner: Variant = _ability_runners_ref.get(p.player_id, null)
+		var runner: Object = _ability_runners_ref.get(p.player_id, null) as Object
 
 		if p.active_ability_ids.size() >= 1:
 			var ab1_id: String = p.active_ability_ids[0]

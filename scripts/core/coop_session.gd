@@ -266,6 +266,14 @@ func _ready() -> void:
 	reset_default_couch_session()
 
 
+static func create_profile_instance() -> PlayerProfile:
+	return PlayerProfile.new()
+
+
+static func deserialize_profile_dict(data: Dictionary) -> PlayerProfile:
+	return PlayerProfile.from_dict(data)
+
+
 func _ensure_starter_species() -> void:
 	var starters: Array[Terms.SpeciesId] = [
 		Terms.SpeciesId.FOX,

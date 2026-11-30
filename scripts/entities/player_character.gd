@@ -558,7 +558,7 @@ func _resolve_heavy_attack_hit(
 
 
 func _apply_direct_heavy_arc(
-	origin: Vector3,
+	_origin: Vector3,
 	flat_facing: Vector3,
 	reach: float,
 	packet: CombatTypes.DamagePacket,

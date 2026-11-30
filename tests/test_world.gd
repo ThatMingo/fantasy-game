@@ -155,8 +155,8 @@ func _run_tests() -> void:
 	zone_mgr.update_player_location(1, Vector3(-2.0, 0.2, -2.0))
 	zone_mgr.update_player_location(0, Vector3(0.0, 0.0, 42.0))
 
-	var p0: Variant = coop.call("get_player", 0)
-	var p1: Variant = coop.call("get_player", 1)
+	var p0: RefCounted = coop.call("get_player", 0) as RefCounted
+	var p1: RefCounted = coop.call("get_player", 1) as RefCounted
 	_assert(p0 != null and p1 != null, "Both P0 and P1 profiles must exist")
 
 	var p0_zones: Array = p0.get("discovered_zones") as Array

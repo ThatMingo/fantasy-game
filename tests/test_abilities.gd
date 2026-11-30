@@ -113,7 +113,7 @@ func _run_all_tests() -> void:
 func _test_pool_slots_and_zone_lock() -> void:
 	var coop: Node = root.get_node("CoopSession")
 	coop.call("reset_default_couch_session")
-	var profile: Variant = coop.call("get_player", 0)
+	var profile: RefCounted = coop.call("get_player", 0) as RefCounted
 	var roll_sys: AbilityRollSystem = AbilityRollSystem.new()
 
 	_assert(CombatTypes.get_active_abilities().size() == 10, "Pool must contain 10 Active Abilities")
@@ -155,7 +155,7 @@ func _test_pool_slots_and_zone_lock() -> void:
 	coop.call("set_player_zone", 0, Terms.ZoneId.MAIN_ZONE, Terms.SubzoneId.SUNLIT_PLAZA)
 	_assert("living_bark" in (profile.get("ability_library") as Array), "Ability Library retained between Zones")
 	var serialized: Dictionary = profile.call("to_dict") as Dictionary
-	var restored: Variant = profile.get_script().call("from_dict", serialized)
+	var restored: RefCounted = (profile.get_script() as GDScript).call("from_dict", serialized) as RefCounted
 	_assert("living_bark" in (restored.get("ability_library") as Array), "Ability Library retained across serialization")
 
 
@@ -166,7 +166,7 @@ func _test_rolls_rerolls_levels_and_final_form() -> void:
 	coop.call("reset_default_couch_session")
 	ws.call("reset_state")
 
-	var profile: Variant = coop.call("get_player", 0)
+	var profile: RefCounted = coop.call("get_player", 0) as RefCounted
 	var roll_sys: AbilityRollSystem = AbilityRollSystem.new()
 
 	ws.call("award_ability_roll", 0, "Level Up")
@@ -236,7 +236,7 @@ func _test_rolls_rerolls_levels_and_final_form() -> void:
 func _test_passive_ability_engine() -> void:
 	var coop: Node = root.get_node("CoopSession")
 	coop.call("reset_default_couch_session")
-	var profile: Variant = coop.call("get_player", 0)
+	var profile: RefCounted = coop.call("get_player", 0) as RefCounted
 	var engine: PassiveAbilityEngine = PassiveAbilityEngine.new()
 
 	# Equip 3 passives (plus a 4th bogus entry to verify 3-slot cap) and gear passive (must remain separate)
@@ -282,7 +282,7 @@ func _test_runner_all_active_abilities_and_scaling() -> void:
 	root.add_child(enemy1)
 	root.add_child(enemy2)
 
-	var profile: Variant = coop.call("get_player", 0)
+	var profile: RefCounted = coop.call("get_player", 0) as RefCounted
 	p0.stats = { "attributes": profile.get("attributes") }
 	var runner: AbilityRunner = AbilityRunner.new()
 	runner.setup(0, p0)
@@ -374,8 +374,8 @@ func _test_synergies_and_weapon_elemental_interactions() -> void:
 	root.add_child(p1)
 	root.add_child(enemy)
 
-	var prof0: Variant = coop.call("get_player", 0)
-	var prof1: Variant = coop.call("get_player", 1)
+	var prof0: RefCounted = coop.call("get_player", 0) as RefCounted
+	var prof1: RefCounted = coop.call("get_player", 1) as RefCounted
 	p0.stats = { "attributes": prof0.get("attributes") }
 	p1.stats = { "attributes": prof1.get("attributes") }
 
@@ -454,7 +454,7 @@ func _test_ability_roll_ui_headless() -> void:
 	coop.call("reset_default_couch_session")
 	ws.call("reset_state")
 
-	var profile: Variant = coop.call("get_player", 0)
+	var profile: RefCounted = coop.call("get_player", 0) as RefCounted
 	profile.set("reroll_tokens", 2)
 
 	var ui: AbilityRollUI = AbilityRollUI.new()

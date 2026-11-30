@@ -28,7 +28,7 @@ func _collect_static_bodies(node: Node, out: Array[StaticBody3D]) -> void:
 func _collect_ramp_angles(node: Node, out_angles: Array[float]) -> void:
 	if node is StaticBody3D:
 		var sb: StaticBody3D = node as StaticBody3D
-		if "Ramp" in sb.name or "Stairs" in (sb.get_parent().name if sb.get_parent() != null else ""):
+		if "Ramp" in sb.name or "Stairs" in (String(sb.get_parent().name) if sb.get_parent() != null else ""):
 			var tilt_x: float = absf(rad_to_deg(sb.rotation.x))
 			var tilt_z: float = absf(rad_to_deg(sb.rotation.z))
 			out_angles.append(maxf(tilt_x, tilt_z))

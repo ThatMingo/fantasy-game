@@ -1,3 +1,4 @@
+@warning_ignore_start("unused_signal")
 extends Node
 ## Global typed event bus decoupling combat, world progression, UI/HUD,
 ## audio, crafting, housing, quests, and co-op systems.

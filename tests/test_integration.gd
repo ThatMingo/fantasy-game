@@ -264,7 +264,7 @@ func _run_tests() -> void:
 	]:
 		_assert(main_node.get(ui_prop) != null, "Main scene attaches UI overlay: " + ui_prop)
 
-	var housing_sys: Variant = main_node.get("housing_system")
+	var housing_sys: RefCounted = main_node.get("housing_system") as RefCounted
 	_assert(bool(housing_sys.call("owns_home", p0_prof, "starting_inn_room")), "P0 starts with Starting Home above the inn")
 
 	# XP routing through CharacterProgression.grant_xp()

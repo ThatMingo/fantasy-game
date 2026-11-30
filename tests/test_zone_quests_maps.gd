@@ -118,8 +118,8 @@ func _run_tests() -> void:
 	zm.update_player_location(0, Vector3(-26.0, 0.0, 66.0))
 	zm.update_player_location(0, Vector3(-16.0, 0.0, 96.0))
 
-	var p0: Variant = coop.call("get_player", 0)
-	var p1: Variant = coop.call("get_player", 1)
+	var p0: RefCounted = coop.call("get_player", 0) as RefCounted
+	var p1: RefCounted = coop.call("get_player", 1) as RefCounted
 	_assert("meadow_caravan_camp" in (p0.get("discovered_fast_travel") as Array), "P0 unlocks meadow_caravan_camp")
 	_assert("riverside_camp" in (p0.get("discovered_fast_travel") as Array), "P0 unlocks riverside_camp")
 	_assert("secret_statue_glade_alcove" in (p0.get("discovered_secrets") as Array), "P0 discovers statue alcove secret")
@@ -315,7 +315,8 @@ func _run_tests() -> void:
 	map_ui.open_fast_travel(0, true)
 	var p0_ft_pts: Array = map_ui.get_selectable_fast_travel_points(0)
 	var p0_ft_ids: Array[String] = []
-	for pt: Variant in p0_ft_pts:
+	for pt_val: Variant in p0_ft_pts:
+		var pt: RefCounted = pt_val as RefCounted
 		p0_ft_ids.append(str(pt.get("id")))
 	_assert("meadow_caravan_camp" in p0_ft_ids, "P0 can select discovered meadow_caravan_camp")
 	_assert(not ("riverside_camp" in p0_ft_ids), "P0 cannot select undiscovered riverside_camp")

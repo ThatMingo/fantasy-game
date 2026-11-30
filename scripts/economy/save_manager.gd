@@ -99,7 +99,7 @@ static func load_character_from_dir(slot: int, custom_dir: String = DEFAULT_SAVE
 	var coop_script: GDScript = load("res://scripts/core/coop_session.gd") as GDScript
 	if coop_script == null:
 		return null
-	var profile: RefCounted = coop_script.PlayerProfile.from_dict(raw_profile as Dictionary) as RefCounted
+	var profile: RefCounted = coop_script.call("deserialize_profile_dict", raw_profile as Dictionary) as RefCounted
 	profile.set("character_slot", slot)
 	var cap: int = int(payload.get("inventory_capacity", InventoryManager.DEFAULT_INVENTORY_CAPACITY))
 	profile.set_meta(InventoryManager.META_CAPACITY_KEY, maxi(1, cap))

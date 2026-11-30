@@ -261,7 +261,8 @@ func _sync_profiles_active_quest(quest_id: String, state: Dictionary, participan
 	var profiles: Array = _resolve_participants(participant_ids)
 	var totals: Vector2i = _compute_totals(state)
 	var status_str: String = str(state.get("status", "active"))
-	for prof: Variant in profiles:
+	for prof_val: Variant in profiles:
+		var prof: RefCounted = prof_val as RefCounted
 		if prof == null:
 			continue
 		var completed_list: Array = prof.get("completed_quests") as Array
@@ -442,7 +443,8 @@ func complete_quest(
 	var helped_without_rewards: Array[int] = []
 
 	var profiles: Array = _resolve_participants(participant_ids)
-	for prof: Variant in profiles:
+	for prof_val: Variant in profiles:
+		var prof: RefCounted = prof_val as RefCounted
 		if prof == null:
 			continue
 		var pid: int = int(prof.get("player_id"))
@@ -494,7 +496,7 @@ func complete_quest(
 	return summary
 
 
-func _grant_xp_to_profile(profile: Variant, xp_amount: int) -> void:
+func _grant_xp_to_profile(profile: RefCounted, xp_amount: int) -> void:
 	if profile == null or xp_amount <= 0:
 		return
 	if ResourceLoader.exists("res://scripts/progression/character_progression.gd"):
@@ -509,7 +511,7 @@ func is_quest_completed_by(player_id: int, quest_id: String) -> bool:
 	var coop: Node = _get_autoload("CoopSession")
 	if coop == null:
 		return false
-	var prof: Variant = coop.call("get_player", player_id)
+	var prof: RefCounted = coop.call("get_player", player_id) as RefCounted
 	if prof == null:
 		return false
 	var completed_list: Array = prof.get("completed_quests") as Array

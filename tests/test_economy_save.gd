@@ -12,7 +12,7 @@ var _coop_script: GDScript = null
 
 
 func _new_profile() -> RefCounted:
-	return _coop_script.PlayerProfile.new()
+	return _coop_script.call("create_profile_instance") as RefCounted
 
 
 func _assert(cond: bool, msg: String) -> void:

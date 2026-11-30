@@ -155,35 +155,36 @@ func _test_creation_draft_and_ready_lock() -> void:
 	_assert(draft.set_species(Terms.SpeciesId.RABBIT), "Can change species after un-Ready")
 	_assert(draft.set_ready(true), "Can re-Ready after edit")
 
-	var profile = CharacterProgression.apply_draft_to_profile(draft)
+	var profile: RefCounted = CharacterProgression.apply_draft_to_profile(draft)
 	_assert(profile != null, "apply_draft_to_profile returns PlayerProfile")
-	_assert(profile.species == Terms.SpeciesId.RABBIT, "Profile preserves species")
-	_assert(profile.weapon_id == "hunters_bow", "Profile preserves starting weapon")
-	_assert("piercing_volley" in profile.active_ability_ids, "Profile has active ability")
-	_assert("arcane_wellspring" in profile.passive_ability_ids, "Profile has passive ability")
-	_assert(profile.level == 1 and profile.unspent_stat_points == 0, "Profile starts at level 1 with 0 unspent points")
-	_assert(int(profile.attributes["strength"]) == 4, "Profile applied Strength == 4")
-	_assert(int(profile.attributes["health"]) == 1, "Profile applied Health == 1")
-	_assert_approx(profile.get_effective_max_hp(), 110.0, "Effective max HP reflects +1 Health point")
-	_assert_approx(profile.hp, 110.0, "Initial HP initialized to effective max HP")
+	_assert(int(profile.get("species")) == int(Terms.SpeciesId.RABBIT), "Profile preserves species")
+	_assert(str(profile.get("weapon_id")) == "hunters_bow", "Profile preserves starting weapon")
+	_assert("piercing_volley" in (profile.get("active_ability_ids") as Array), "Profile has active ability")
+	_assert("arcane_wellspring" in (profile.get("passive_ability_ids") as Array), "Profile has passive ability")
+	_assert(int(profile.get("level")) == 1 and int(profile.get("unspent_stat_points")) == 0, "Profile starts at level 1 with 0 unspent points")
+	_assert(int((profile.get("attributes") as Dictionary)["strength"]) == 4, "Profile applied Strength == 4")
+	_assert(int((profile.get("attributes") as Dictionary)["health"]) == 1, "Profile applied Health == 1")
+	_assert_approx(float(profile.call("get_effective_max_hp")), 110.0, "Effective max HP reflects +1 Health point")
+	_assert_approx(float(profile.get("hp")), 110.0, "Initial HP initialized to effective max HP")
 
 
 func _test_derived_stats_and_cosmetic_species(coop: Node) -> void:
 	var coop_script: GDScript = coop.get_script() as GDScript
-	var p_fox = coop_script.PlayerProfile.new()
-	p_fox.species = Terms.SpeciesId.FOX
-	p_fox.attributes["strength"] = 2
-	p_fox.attributes["fire"] = 3
-	p_fox.attributes["water"] = 1
-	p_fox.attributes["ice"] = 1
-	p_fox.attributes["earth"] = 1
-	p_fox.attributes["wind"] = 1
-	p_fox.attributes["lightning"] = 1
-	p_fox.attributes["defense"] = 4
-	p_fox.attributes["attack_speed"] = 5
-	p_fox.attributes["evasion"] = 5
-	p_fox.attributes["critical_chance"] = 5
-	p_fox.attributes["critical_damage"] = 4
+	var p_fox: RefCounted = coop_script.call("create_profile_instance") as RefCounted
+	p_fox.set("species", Terms.SpeciesId.FOX)
+	var fox_attrs: Dictionary = p_fox.get("attributes") as Dictionary
+	fox_attrs["strength"] = 2
+	fox_attrs["fire"] = 3
+	fox_attrs["water"] = 1
+	fox_attrs["ice"] = 1
+	fox_attrs["earth"] = 1
+	fox_attrs["wind"] = 1
+	fox_attrs["lightning"] = 1
+	fox_attrs["defense"] = 4
+	fox_attrs["attack_speed"] = 5
+	fox_attrs["evasion"] = 5
+	fox_attrs["critical_chance"] = 5
+	fox_attrs["critical_damage"] = 4
 
 	var s_fox: Dictionary = CharacterProgression.compute_derived_stats(p_fox)
 	_assert_approx(float(s_fox["strength"]), 2.0, "+1 Physical damage per Strength point")
@@ -200,8 +201,8 @@ func _test_derived_stats_and_cosmetic_species(coop: Node) -> void:
 	_assert(float(s_fox["crit_damage"]) > 2.0, "Crit damage scales above base 2.0x")
 
 	# Verify species is strictly cosmetic (zero stat effect)
-	var p_bear = coop_script.PlayerProfile.from_dict(p_fox.to_dict())
-	p_bear.species = Terms.SpeciesId.BEAR
+	var p_bear: RefCounted = coop_script.call("deserialize_profile_dict", p_fox.call("to_dict") as Dictionary) as RefCounted
+	p_bear.set("species", Terms.SpeciesId.BEAR)
 	var s_bear: Dictionary = CharacterProgression.compute_derived_stats(p_bear)
 	for k: String in ["strength", "fire", "defense", "attack_speed", "evasion", "crit_chance", "crit_damage", "max_hp", "max_stamina", "max_mana"]:
 		_assert_approx(float(s_fox[k]), float(s_bear[k]), "Species has zero stat effect on " + k)
@@ -212,11 +213,11 @@ func _test_level_xp_and_cap(coop: Node, world_state: Node) -> void:
 	_leveled_up_events.clear()
 
 	var coop_script: GDScript = coop.get_script() as GDScript
-	var p = coop_script.PlayerProfile.new()
-	p.player_id = 7
-	p.level = 1
-	p.xp = 0
-	p.unspent_stat_points = 0
+	var p: RefCounted = coop_script.call("create_profile_instance") as RefCounted
+	p.set("player_id", 7)
+	p.set("level", 1)
+	p.set("xp", 0)
+	p.set("unspent_stat_points", 0)
 
 	var xp1: int = CharacterProgression.xp_for_next_level(1)
 	var xp2: int = CharacterProgression.xp_for_next_level(2)
@@ -226,8 +227,8 @@ func _test_level_xp_and_cap(coop: Node, world_state: Node) -> void:
 	# Level up from 1 to 3 (crossing ability roll level 3)
 	var res_early: Dictionary = CharacterProgression.grant_xp(p, xp1 + xp2)
 	_assert(int(res_early["levels_gained"]) == 2, "Gained 2 levels to level 3")
-	_assert(p.level == 3, "Character reached level 3")
-	_assert(p.unspent_stat_points == 2, "Gained +1 Stat Point per level")
+	_assert(int(p.get("level")) == 3, "Character reached level 3")
+	_assert(int(p.get("unspent_stat_points")) == 2, "Gained +1 Stat Point per level")
 	_assert(int(res_early["ability_rolls_awarded"]) == 1, "Level 3 awarded 1 Ability Roll")
 	_assert(int(world_state.call("get_pending_ability_roll_count", 7)) == 1, "WorldState has 1 pending Ability Roll")
 	_assert(_leveled_up_events.size() == 2, "EventBus emitted character_leveled_up twice")
@@ -237,9 +238,9 @@ func _test_level_xp_and_cap(coop: Node, world_state: Node) -> void:
 	for lvl: int in range(3, CharacterProgression.STORY_ARC_1_LEVEL_CAP):
 		total_needed += CharacterProgression.xp_for_next_level(lvl)
 	var res_cap: Dictionary = CharacterProgression.grant_xp(p, total_needed + 9999)
-	_assert(p.level == CharacterProgression.STORY_ARC_1_LEVEL_CAP, "Level stops cleanly at cap 20")
+	_assert(int(p.get("level")) == CharacterProgression.STORY_ARC_1_LEVEL_CAP, "Level stops cleanly at cap 20")
 	_assert(bool(res_cap["reached_cap"]), "Summary reports reached_cap")
-	_assert(p.unspent_stat_points == 19, "Total Stat Points from level 1->20 == 19")
+	_assert(int(p.get("unspent_stat_points")) == 19, "Total Stat Points from level 1->20 == 19")
 	_assert(int(world_state.call("get_pending_ability_roll_count", 7)) == 6, "All 6 periodic Ability Rolls (3,6,9,12,15,18) awarded")
 
 	# Grant more XP at cap: NO level, NO stat point, NO level-based Ability Roll
@@ -248,7 +249,7 @@ func _test_level_xp_and_cap(coop: Node, world_state: Node) -> void:
 	_assert(int(res_post_cap["levels_gained"]) == 0, "No levels gained at cap")
 	_assert(int(res_post_cap["stat_points_gained"]) == 0, "No Stat Points gained at cap")
 	_assert(int(res_post_cap["ability_rolls_awarded"]) == 0, "No level-based Ability Rolls at cap")
-	_assert(p.unspent_stat_points == 19, "Unspent Stat Points unchanged at cap")
+	_assert(int(p.get("unspent_stat_points")) == 19, "Unspent Stat Points unchanged at cap")
 	_assert(_leveled_up_events.size() == prev_events, "No level-up event emitted at cap")
 
 	# Non-level Ability Rolls (e.g. Zone Completion / Quest) still work at cap
@@ -258,22 +259,22 @@ func _test_level_xp_and_cap(coop: Node, world_state: Node) -> void:
 	# Configurable level cap for future Story Arcs
 	CharacterProgression.set_level_cap(25)
 	var res_arc2: Dictionary = CharacterProgression.grant_xp(p, CharacterProgression.xp_for_next_level(20))
-	_assert(p.level == 21 and int(res_arc2["levels_gained"]) == 1, "Future Story Arc cap increase allows leveling past 20")
+	_assert(int(p.get("level")) == 21 and int(res_arc2["levels_gained"]) == 1, "Future Story Arc cap increase allows leveling past 20")
 	CharacterProgression.reset_level_cap()
 
 
 func _test_stat_redistribution_and_species_shop(coop: Node) -> void:
 	coop.call("reset_default_couch_session")
-	var p = coop.call("get_player", 0)
-	p.level = 4 # Total earned points = 10 + 3 = 13
-	p.current_zone = Terms.ZoneId.SUNLIT_MEADOW
+	var p: RefCounted = coop.call("get_player", 0) as RefCounted
+	p.set("level", 4) # Total earned points = 10 + 3 = 13
+	p.set("current_zone", Terms.ZoneId.SUNLIT_MEADOW)
 
 	_assert(not CharacterProgression.can_redistribute_stats(p), "Cannot redistribute stats in Sunlit Meadow")
 	_assert(not CharacterProgression.redistribute_stats(p, {"strength": 13}), "redistribute_stats rejected outside Main Zone")
 	_assert(not CharacterProgression.change_species(p, Terms.SpeciesId.STAG), "Species shop rejected outside Main Zone")
 
 	# Return to Main Zone
-	p.current_zone = Terms.ZoneId.MAIN_ZONE
+	p.set("current_zone", Terms.ZoneId.MAIN_ZONE)
 	_assert(CharacterProgression.can_redistribute_stats(p), "Can redistribute stats in Main Zone")
 	_assert(not CharacterProgression.redistribute_stats(p, {"strength": 14}), "Cannot allocate more than earned points (13)")
 	_assert(not CharacterProgression.redistribute_stats(p, {"strength": -1}), "Cannot allocate negative points")
@@ -285,25 +286,25 @@ func _test_stat_redistribution_and_species_shop(coop: Node) -> void:
 		"mana": 2,
 		"fire": 2,
 	}), "Valid redistribution of 11/13 points succeeds in Main Zone")
-	_assert(int(p.attributes["health"]) == 4, "Health updated to 4")
-	_assert(int(p.attributes["strength"]) == 0, "Previous Strength points cleared on redistribution")
-	_assert(p.unspent_stat_points == 2, "Remaining 2 points stored in unspent_stat_points")
-	_assert_approx(p.hp, p.get_effective_max_hp(), "Effective HP refreshed after redistribution")
-	_assert_approx(p.stamina, p.get_effective_max_stamina(), "Effective Stamina refreshed after redistribution")
-	_assert_approx(p.mana, p.get_effective_max_mana(), "Effective Mana refreshed after redistribution")
+	_assert(int((p.get("attributes") as Dictionary)["health"]) == 4, "Health updated to 4")
+	_assert(int((p.get("attributes") as Dictionary)["strength"]) == 0, "Previous Strength points cleared on redistribution")
+	_assert(int(p.get("unspent_stat_points")) == 2, "Remaining 2 points stored in unspent_stat_points")
+	_assert_approx(float(p.get("hp")), float(p.call("get_effective_max_hp")), "Effective HP refreshed after redistribution")
+	_assert_approx(float(p.get("stamina")), float(p.call("get_effective_max_stamina")), "Effective Stamina refreshed after redistribution")
+	_assert_approx(float(p.get("mana")), float(p.call("get_effective_max_mana")), "Effective Mana refreshed after redistribution")
 
 	# Free species-changing shop in Main Zone
-	p.gold = 42
-	p.weapon_id = "ember_blade"
+	p.set("gold", 42)
+	p.set("weapon_id", "ember_blade")
 	var expected_actives: Array[String] = ["flame_arc", "whirl_dash"]
 	var expected_passives: Array[String] = ["iron_heart"]
-	p.active_ability_ids = expected_actives
-	p.passive_ability_ids = expected_passives
+	p.set("active_ability_ids", expected_actives)
+	p.set("passive_ability_ids", expected_passives)
 	_assert(CharacterProgression.change_species(p, Terms.SpeciesId.STAG), "Free species change succeeds in Main Zone")
-	_assert(p.species == Terms.SpeciesId.STAG, "Species updated to Stag")
-	_assert(p.gold == 42, "Species change is free (Gold unchanged)")
-	_assert(p.level == 4 and int(p.attributes["health"]) == 4, "Attributes and level preserved after species change")
-	_assert(p.weapon_id == "ember_blade" and p.active_ability_ids == expected_actives and p.passive_ability_ids == expected_passives, "Gear and abilities preserved after species change")
+	_assert(int(p.get("species")) == int(Terms.SpeciesId.STAG), "Species updated to Stag")
+	_assert(int(p.get("gold")) == 42, "Species change is free (Gold unchanged)")
+	_assert(int(p.get("level")) == 4 and int((p.get("attributes") as Dictionary)["health"]) == 4, "Attributes and level preserved after species change")
+	_assert(str(p.get("weapon_id")) == "ember_blade" and (p.get("active_ability_ids") as Array) == expected_actives and (p.get("passive_ability_ids") as Array) == expected_passives, "Gear and abilities preserved after species change")
 
 
 func _test_character_creation_ui(coop: Node) -> void:
@@ -338,20 +339,20 @@ func _test_character_creation_ui(coop: Node) -> void:
 	_assert(int(coop.call("get_player_count")) == 4, "CoopSession populated with 4 created players")
 	_assert(_creation_completed_events.size() == 4, "EventBus emitted character_creation_completed for all 4 players")
 
-	var created_p0 = coop.call("get_player", 0)
-	_assert(created_p0.species == Terms.SpeciesId.BADGER, "Confirmed P0 has Badger species")
-	_assert(created_p0.weapon_id == "oak_sword", "Confirmed P0 has Oak Sword")
+	var created_p0: RefCounted = coop.call("get_player", 0) as RefCounted
+	_assert(int(created_p0.get("species")) == int(Terms.SpeciesId.BADGER), "Confirmed P0 has Badger species")
+	_assert(str(created_p0.get("weapon_id")) == "oak_sword", "Confirmed P0 has Oak Sword")
 
 	# Test UI Stat Redistribution & Species Shop panels in Main Zone vs Sunlit Meadow
-	created_p0.current_zone = Terms.ZoneId.SUNLIT_MEADOW
+	created_p0.set("current_zone", Terms.ZoneId.SUNLIT_MEADOW)
 	_assert(not ui.open_stat_redistribution(0), "UI open_stat_redistribution blocked outside Main Zone")
 	_assert(not ui.open_species_shop(0), "UI open_species_shop blocked outside Main Zone")
 
-	created_p0.current_zone = Terms.ZoneId.MAIN_ZONE
+	created_p0.set("current_zone", Terms.ZoneId.MAIN_ZONE)
 	_assert(ui.open_stat_redistribution(0), "UI open_stat_redistribution opens in Main Zone")
 	_assert(ui.apply_stat_redistribution(), "UI apply_stat_redistribution succeeds in Main Zone")
 	_assert(ui.open_species_shop(0), "UI open_species_shop opens in Main Zone")
 	_assert(ui.confirm_species_shop(Terms.SpeciesId.FOX), "UI confirm_species_shop updates species in Main Zone")
-	_assert(created_p0.species == Terms.SpeciesId.FOX, "UI species shop updated P0 species to Fox")
+	_assert(int(created_p0.get("species")) == int(Terms.SpeciesId.FOX), "UI species shop updated P0 species to Fox")
 
 	ui.queue_free()

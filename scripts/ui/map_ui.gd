@@ -271,7 +271,7 @@ func is_area_revealed(player_id: int, zone_id: Terms.ZoneId, world_pos: Vector3)
 
 func _sync_player_fog_from_profile(player_id: int) -> void:
 	var coop: Node = _get_autoload("CoopSession")
-	var profile: Variant = coop.call("get_player", player_id) if coop != null else null
+	var profile: RefCounted = (coop.call("get_player", player_id) as RefCounted) if coop != null else null
 	if profile == null:
 		return
 
@@ -326,7 +326,7 @@ func _get_subzone_center(subzone_id: Terms.SubzoneId) -> Vector3:
 func get_visible_secrets(player_id: int, zone_id: Terms.ZoneId) -> Array[Dictionary]:
 	# Secrets are NEVER disclosed by approximate previews; only personal discoveries appear!
 	var coop: Node = _get_autoload("CoopSession")
-	var profile: Variant = coop.call("get_player", player_id) if coop != null else null
+	var profile: RefCounted = (coop.call("get_player", player_id) as RefCounted) if coop != null else null
 	if profile == null:
 		return []
 	var discovered: Array = profile.get("discovered_secrets") as Array
@@ -348,13 +348,14 @@ func get_selectable_fast_travel_points(player_id: int) -> Array:
 	var ws: Node = _get_autoload("WorldState")
 	if coop == null or ws == null:
 		return []
-	var profile: Variant = coop.call("get_player", player_id)
+	var profile: RefCounted = coop.call("get_player", player_id) as RefCounted
 	if profile == null:
 		return []
 	var unlocked: Array = profile.get("discovered_fast_travel") as Array
 	var all_points: Array = ws.call("get_all_fast_travel_points") as Array
 	var selectable: Array = []
-	for pt: Variant in all_points:
+	for pt_val: Variant in all_points:
+		var pt: RefCounted = pt_val as RefCounted
 		if pt != null and (str(pt.get("id")) in unlocked):
 			selectable.append(pt)
 	return selectable
@@ -366,7 +367,7 @@ func select_fast_travel_destination(point_id: String, move_whole_party: bool = f
 	if coop == null or ws == null:
 		return {"success": false, "reason": "missing_autoload"}
 
-	var profile: Variant = coop.call("get_player", _active_player_id)
+	var profile: RefCounted = coop.call("get_player", _active_player_id) as RefCounted
 	if profile == null:
 		return {"success": false, "reason": "invalid_player"}
 
@@ -374,7 +375,7 @@ func select_fast_travel_destination(point_id: String, move_whole_party: bool = f
 	if not (point_id in unlocked):
 		return {"success": false, "reason": "undiscovered_wagon"}
 
-	var pt: Variant = ws.call("get_fast_travel_point", point_id)
+	var pt: RefCounted = ws.call("get_fast_travel_point", point_id) as RefCounted
 	if pt == null:
 		return {"success": false, "reason": "unknown_point"}
 
@@ -410,7 +411,7 @@ func select_fast_travel_destination(point_id: String, move_whole_party: bool = f
 
 func get_zone_preview_alpha(player_id: int, zone_id: Terms.ZoneId) -> float:
 	var coop: Node = _get_autoload("CoopSession")
-	var profile: Variant = coop.call("get_player", player_id) if coop != null else null
+	var profile: RefCounted = (coop.call("get_player", player_id) as RefCounted) if coop != null else null
 	if profile == null:
 		return 0.35
 	var discovered_zones: Array = profile.get("discovered_zones") as Array
@@ -421,7 +422,7 @@ func get_player_world_position(player_id: int) -> Vector3:
 	if _zone_manager != null and _zone_manager.player_positions.has(player_id):
 		return _zone_manager.player_positions[player_id] as Vector3
 	var coop: Node = _get_autoload("CoopSession")
-	var profile: Variant = coop.call("get_player", player_id) if coop != null else null
+	var profile: RefCounted = (coop.call("get_player", player_id) as RefCounted) if coop != null else null
 	if profile != null:
 		var c: Vector3 = _get_subzone_center(int(profile.get("current_subzone")) as Terms.SubzoneId)
 		if c != Vector3.INF:
@@ -434,13 +435,13 @@ func get_player_marker_pos(player_id: int) -> Vector2:
 	var world_pos: Vector3 = get_player_world_position(player_id)
 	if _mode == "zone":
 		var coop: Node = _get_autoload("CoopSession")
-		var profile: Variant = coop.call("get_player", player_id) if coop != null else null
+		var profile: RefCounted = (coop.call("get_player", player_id) as RefCounted) if coop != null else null
 		var cur_zone: Terms.ZoneId = int(profile.get("current_zone")) as Terms.ZoneId if profile != null else Terms.ZoneId.MAIN_ZONE
 		var bounds: Rect2 = MAIN_ZONE_RECT if cur_zone == Terms.ZoneId.MAIN_ZONE else MEADOW_ZONE_RECT
 		return _project_world_to_canvas(world_pos, bounds, canvas_size)
 	# World map zone node centers
 	var coop2: Node = _get_autoload("CoopSession")
-	var prof2: Variant = coop2.call("get_player", player_id) if coop2 != null else null
+	var prof2: RefCounted = (coop2.call("get_player", player_id) as RefCounted) if coop2 != null else null
 	var z2: Terms.ZoneId = int(prof2.get("current_zone")) as Terms.ZoneId if prof2 != null else Terms.ZoneId.MAIN_ZONE
 	return _world_map_zone_anchor(z2, canvas_size)
 
@@ -474,7 +475,7 @@ func _refresh_ui() -> void:
 		return
 
 	var coop: Node = _get_autoload("CoopSession")
-	var profile: Variant = coop.call("get_player", _active_player_id) if coop != null else null
+	var profile: RefCounted = (coop.call("get_player", _active_player_id) as RefCounted) if coop != null else null
 	var p_name: String = str(profile.get("display_name")) if profile != null else ("Player %d" % (_active_player_id + 1))
 	var cur_zone: Terms.ZoneId = int(profile.get("current_zone")) as Terms.ZoneId if profile != null else Terms.ZoneId.MAIN_ZONE
 
@@ -505,7 +506,10 @@ func _refresh_ui() -> void:
 			none_lbl.add_theme_color_override("font_color", COLOR_MUTED)
 			_travel_list_box.add_child(none_lbl)
 		else:
-			for pt: Variant in points:
+			for pt_val: Variant in points:
+				var pt: RefCounted = pt_val as RefCounted
+				if pt == null:
+					continue
 				var p_id: String = str(pt.get("id"))
 				var p_disp: String = str(pt.get("display_name"))
 				var z_name: String = Terms.zone_name(int(pt.get("zone_id")) as Terms.ZoneId)
@@ -563,7 +567,7 @@ func _draw_map_canvas(canvas: Control) -> void:
 
 func _draw_zone_map(canvas: Control) -> void:
 	var coop: Node = _get_autoload("CoopSession")
-	var profile: Variant = coop.call("get_player", _active_player_id) if coop != null else null
+	var profile: RefCounted = (coop.call("get_player", _active_player_id) as RefCounted) if coop != null else null
 	var cur_zone: Terms.ZoneId = int(profile.get("current_zone")) as Terms.ZoneId if profile != null else Terms.ZoneId.MAIN_ZONE
 	var bounds: Rect2 = MAIN_ZONE_RECT if cur_zone == Terms.ZoneId.MAIN_ZONE else MEADOW_ZONE_RECT
 	var disc_subzones: Array = profile.get("discovered_subzones") as Array if profile != null else []

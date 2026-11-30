@@ -317,7 +317,7 @@ func step_ai(delta: float) -> void:
 	_update_visual(delta)
 
 
-func _return_toward_spawn(delta: float) -> void:
+func _return_toward_spawn(_delta: float) -> void:
 	var to_home: Vector3 = _spawn_origin - global_position
 	to_home.y = 0.0
 	if to_home.length() > 1.2:

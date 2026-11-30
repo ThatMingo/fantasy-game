@@ -487,7 +487,8 @@ func _build_unlocks_tab() -> void:
 		if ws != null and coop != null:
 			var pts: Array = ws.call("get_all_fast_travel_points") as Array
 			for p: CoopSession.PlayerProfile in _get_local_profiles():
-				for pt: Variant in pts:
+				for pt_val: Variant in pts:
+					var pt: RefCounted = pt_val as RefCounted
 					if pt != null:
 						coop.call("record_personal_discovery", p.player_id, int(pt.get("zone_id")) as Terms.ZoneId, int(pt.get("subzone_id")) as Terms.SubzoneId, str(pt.get("id")))
 		_set_status("Unlocked all Fast Travel Points for all local players.")

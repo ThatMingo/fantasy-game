@@ -349,68 +349,76 @@ static func get_compatible_abilities(weapon_id: String, is_passive: bool) -> Arr
 	return compatible
 
 
-static func _new_player_profile() -> Variant:
+static func _new_player_profile() -> RefCounted:
 	var coop: Node = _get_autoload("CoopSession")
 	if coop != null and coop.get_script() != null:
 		var coop_script: GDScript = coop.get_script() as GDScript
-		return coop_script.PlayerProfile.new()
+		return coop_script.call("create_profile_instance") as RefCounted
 	var fallback_script: GDScript = load("res://scripts/core/coop_session.gd") as GDScript
-	return fallback_script.PlayerProfile.new()
+	return fallback_script.call("create_profile_instance") as RefCounted
 
 
 static func apply_draft_to_profile(
 	draft: CreationDraft,
-	profile: Variant = null
-) -> Variant:
+	profile: RefCounted = null
+) -> RefCounted:
 	if draft == null or not draft.is_ready or not draft.can_ready():
 		return null
 
-	var target: Variant = profile
+	var target: RefCounted = profile
 	if target == null:
 		target = _new_player_profile()
-		target.player_id = draft.slot_index
-		target.peer_id = 1
-		target.local_slot = draft.slot_index
-		target.is_local = true
-		target.character_slot = clampi(draft.slot_index, 0, MAX_CHARACTER_SLOTS - 1)
+		target.set("player_id", draft.slot_index)
+		target.set("peer_id", 1)
+		target.set("local_slot", draft.slot_index)
+		target.set("is_local", true)
+		target.set("character_slot", clampi(draft.slot_index, 0, MAX_CHARACTER_SLOTS - 1))
 
-	target.display_name = draft.display_name
-	target.species = draft.species
-	target.accent_color = Terms.species_default_color(draft.species)
-	target.weapon_id = draft.weapon_id
-	target.carried_weapons.clear()
-	target.carried_weapons.append(draft.weapon_id)
-	target.active_ability_ids.clear()
-	target.active_ability_ids.append(draft.active_ability_id)
-	target.passive_ability_ids.clear()
-	target.passive_ability_ids.append(draft.passive_ability_id)
-	target.ability_library.clear()
-	target.ability_library.append(draft.active_ability_id)
-	target.ability_library.append(draft.passive_ability_id)
-	target.ability_levels = {
+	target.set("display_name", draft.display_name)
+	target.set("species", draft.species)
+	target.set("accent_color", Terms.species_default_color(draft.species))
+	target.set("weapon_id", draft.weapon_id)
+	var carried: Array = target.get("carried_weapons") as Array
+	carried.clear()
+	carried.append(draft.weapon_id)
+	var act_ids: Array = target.get("active_ability_ids") as Array
+	act_ids.clear()
+	act_ids.append(draft.active_ability_id)
+	var pas_ids: Array = target.get("passive_ability_ids") as Array
+	pas_ids.clear()
+	pas_ids.append(draft.passive_ability_id)
+	var lib: Array = target.get("ability_library") as Array
+	lib.clear()
+	lib.append(draft.active_ability_id)
+	lib.append(draft.passive_ability_id)
+	target.set("ability_levels", {
 		draft.active_ability_id: 1,
 		draft.passive_ability_id: 1,
-	}
-	target.level = 1
-	target.xp = 0
-	target.unspent_stat_points = 0
-	target.current_zone = Terms.ZoneId.MAIN_ZONE
-	target.current_subzone = Terms.SubzoneId.SUNLIT_PLAZA
-	target.discovered_zones.clear()
-	target.discovered_zones.append(Terms.ZoneId.MAIN_ZONE)
-	target.discovered_subzones.clear()
-	target.discovered_subzones.append(Terms.SubzoneId.SUNLIT_PLAZA)
-	target.discovered_fast_travel.clear()
-	target.discovered_fast_travel.append("main_zone_gate")
+	})
+	target.set("level", 1)
+	target.set("xp", 0)
+	target.set("unspent_stat_points", 0)
+	target.set("current_zone", Terms.ZoneId.MAIN_ZONE)
+	target.set("current_subzone", Terms.SubzoneId.SUNLIT_PLAZA)
+	var disc_zones: Array = target.get("discovered_zones") as Array
+	disc_zones.clear()
+	disc_zones.append(Terms.ZoneId.MAIN_ZONE)
+	var disc_subzones: Array = target.get("discovered_subzones") as Array
+	disc_subzones.clear()
+	disc_subzones.append(Terms.SubzoneId.SUNLIT_PLAZA)
+	var disc_ft: Array = target.get("discovered_fast_travel") as Array
+	disc_ft.clear()
+	disc_ft.append("main_zone_gate")
 
-	target.attributes = create_default_attributes()
+	var new_attrs: Dictionary = create_default_attributes()
 	for key: String in Terms.ATTRIBUTE_KEYS:
-		target.attributes[key] = maxi(0, int(draft.attributes.get(key, 0)))
+		new_attrs[key] = maxi(0, int(draft.attributes.get(key, 0)))
+	target.set("attributes", new_attrs)
 
-	target.is_downed = false
-	target.hp = target.get_effective_max_hp()
-	target.stamina = target.get_effective_max_stamina()
-	target.mana = target.get_effective_max_mana()
+	target.set("is_downed", false)
+	target.set("hp", float(target.call("get_effective_max_hp")))
+	target.set("stamina", float(target.call("get_effective_max_stamina")))
+	target.set("mana", float(target.call("get_effective_max_mana")))
 	return target
 
 
@@ -429,11 +437,11 @@ static func is_ability_roll_level(level: int) -> bool:
 	return level > STORY_ARC_1_LEVEL_CAP and (level % 3 == 0)
 
 
-static func grant_xp(profile: Variant, amount: int) -> Dictionary:
+static func grant_xp(profile: RefCounted, amount: int) -> Dictionary:
 	var summary: Dictionary = {
 		"xp_added": 0,
 		"levels_gained": 0,
-		"new_level": int(profile.level) if profile != null else 1,
+		"new_level": int(profile.get("level")) if profile != null else 1,
 		"stat_points_gained": 0,
 		"ability_rolls_awarded": 0,
 		"reached_cap": false,
@@ -442,65 +450,68 @@ static func grant_xp(profile: Variant, amount: int) -> Dictionary:
 		return summary
 
 	var cap: int = get_level_cap()
-	if int(profile.level) >= cap:
-		profile.xp = 0
-		summary["new_level"] = int(profile.level)
+	if int(profile.get("level")) >= cap:
+		profile.set("xp", 0)
+		summary["new_level"] = int(profile.get("level"))
 		summary["reached_cap"] = true
 		return summary
 
-	profile.xp = int(profile.xp) + amount
+	profile.set("xp", int(profile.get("xp")) + amount)
 	summary["xp_added"] = amount
 
 	var world_state: Node = _get_autoload("WorldState")
 	var event_bus: Node = _get_autoload("EventBus")
 
-	while int(profile.level) < cap:
-		var threshold: int = xp_for_next_level(int(profile.level))
-		if threshold <= 0 or int(profile.xp) < threshold:
+	while int(profile.get("level")) < cap:
+		var cur_lvl: int = int(profile.get("level"))
+		var threshold: int = xp_for_next_level(cur_lvl)
+		if threshold <= 0 or int(profile.get("xp")) < threshold:
 			break
-		profile.xp = int(profile.xp) - threshold
-		profile.level = int(profile.level) + 1
-		profile.unspent_stat_points = int(profile.unspent_stat_points) + 1
+		profile.set("xp", int(profile.get("xp")) - threshold)
+		var next_lvl: int = cur_lvl + 1
+		profile.set("level", next_lvl)
+		var next_unspent: int = int(profile.get("unspent_stat_points")) + 1
+		profile.set("unspent_stat_points", next_unspent)
 		summary["levels_gained"] = int(summary["levels_gained"]) + 1
 		summary["stat_points_gained"] = int(summary["stat_points_gained"]) + 1
 
-		if not bool(profile.is_downed):
-			profile.hp = profile.get_effective_max_hp()
-			profile.stamina = profile.get_effective_max_stamina()
-			profile.mana = profile.get_effective_max_mana()
+		if not bool(profile.get("is_downed")):
+			profile.set("hp", float(profile.call("get_effective_max_hp")))
+			profile.set("stamina", float(profile.call("get_effective_max_stamina")))
+			profile.set("mana", float(profile.call("get_effective_max_mana")))
 
-		if is_ability_roll_level(int(profile.level)):
+		if is_ability_roll_level(next_lvl):
 			summary["ability_rolls_awarded"] = int(summary["ability_rolls_awarded"]) + 1
 			if world_state != null:
-				world_state.call("award_ability_roll", int(profile.player_id), "Level %d Milestone" % int(profile.level))
+				world_state.call("award_ability_roll", int(profile.get("player_id")), "Level %d Milestone" % next_lvl)
 
 		if event_bus != null:
 			event_bus.emit_signal(
 				"character_leveled_up",
-				int(profile.player_id),
-				int(profile.level),
-				int(profile.unspent_stat_points)
+				int(profile.get("player_id")),
+				next_lvl,
+				next_unspent
 			)
 
-	if int(profile.level) >= cap:
-		profile.xp = 0
+	if int(profile.get("level")) >= cap:
+		profile.set("xp", 0)
 		summary["reached_cap"] = true
 
-	summary["new_level"] = int(profile.level)
+	summary["new_level"] = int(profile.get("level"))
 	return summary
 
 
-static func can_redistribute_stats(profile: Variant) -> bool:
-	return profile != null and int(profile.current_zone) == int(Terms.ZoneId.MAIN_ZONE)
+static func can_redistribute_stats(profile: RefCounted) -> bool:
+	return profile != null and int(profile.get("current_zone")) == int(Terms.ZoneId.MAIN_ZONE)
 
 
-static func get_total_earned_stat_points(profile: Variant) -> int:
+static func get_total_earned_stat_points(profile: RefCounted) -> int:
 	if profile == null:
 		return 0
-	return STARTING_STAT_POINTS + maxi(0, int(profile.level) - 1)
+	return STARTING_STAT_POINTS + maxi(0, int(profile.get("level")) - 1)
 
 
-static func redistribute_stats(profile: Variant, new_allocation: Dictionary) -> bool:
+static func redistribute_stats(profile: RefCounted, new_allocation: Dictionary) -> bool:
 	if not can_redistribute_stats(profile):
 		return false
 
@@ -529,22 +540,22 @@ static func redistribute_stats(profile: Variant, new_allocation: Dictionary) -> 
 	if total_points > max_points:
 		return false
 
-	profile.attributes = parsed
-	profile.unspent_stat_points = max_points - total_points
+	profile.set("attributes", parsed)
+	profile.set("unspent_stat_points", max_points - total_points)
 
-	if not bool(profile.is_downed):
-		profile.hp = profile.get_effective_max_hp()
-		profile.stamina = profile.get_effective_max_stamina()
-		profile.mana = profile.get_effective_max_mana()
+	if not bool(profile.get("is_downed")):
+		profile.set("hp", float(profile.call("get_effective_max_hp")))
+		profile.set("stamina", float(profile.call("get_effective_max_stamina")))
+		profile.set("mana", float(profile.call("get_effective_max_mana")))
 	else:
-		profile.hp = clampf(float(profile.hp), 0.0, float(profile.get_effective_max_hp()))
-		profile.stamina = clampf(float(profile.stamina), 0.0, float(profile.get_effective_max_stamina()))
-		profile.mana = clampf(float(profile.mana), 0.0, float(profile.get_effective_max_mana()))
+		profile.set("hp", clampf(float(profile.get("hp")), 0.0, float(profile.call("get_effective_max_hp"))))
+		profile.set("stamina", clampf(float(profile.get("stamina")), 0.0, float(profile.call("get_effective_max_stamina"))))
+		profile.set("mana", clampf(float(profile.get("mana")), 0.0, float(profile.call("get_effective_max_mana"))))
 	return true
 
 
-static func can_change_species(profile: Variant, new_species: Terms.SpeciesId) -> bool:
-	if profile == null or int(profile.current_zone) != int(Terms.ZoneId.MAIN_ZONE):
+static func can_change_species(profile: RefCounted, new_species: Terms.SpeciesId) -> bool:
+	if profile == null or int(profile.get("current_zone")) != int(Terms.ZoneId.MAIN_ZONE):
 		return false
 	var coop: Node = _get_autoload("CoopSession")
 	if coop == null:
@@ -552,31 +563,31 @@ static func can_change_species(profile: Variant, new_species: Terms.SpeciesId) -
 	return bool(coop.call("is_species_unlocked", new_species))
 
 
-static func change_species(profile: Variant, new_species: Terms.SpeciesId) -> bool:
+static func change_species(profile: RefCounted, new_species: Terms.SpeciesId) -> bool:
 	if not can_change_species(profile, new_species):
 		return false
-	profile.species = new_species
-	profile.accent_color = Terms.species_default_color(new_species)
+	profile.set("species", new_species)
+	profile.set("accent_color", Terms.species_default_color(new_species))
 	return true
 
 
-static func compute_derived_stats(profile: Variant) -> Dictionary:
+static func compute_derived_stats(profile: RefCounted) -> Dictionary:
 	if profile == null:
 		return {}
 
-	var attrs: Dictionary = (profile.attributes as Dictionary).duplicate(true)
-	var str_pts: float = maxf(0.0, float(profile.get_attribute("strength")))
-	var def_pts: float = maxf(0.0, float(profile.get_attribute("defense")))
-	var spd_pts: float = maxf(0.0, float(profile.get_attribute("attack_speed")))
-	var eva_pts: float = maxf(0.0, float(profile.get_attribute("evasion")))
-	var cc_pts: float = maxf(0.0, float(profile.get_attribute("critical_chance")))
-	var cd_pts: float = maxf(0.0, float(profile.get_attribute("critical_damage")))
-	var fire_pts: float = maxf(0.0, float(profile.get_attribute("fire")))
-	var water_pts: float = maxf(0.0, float(profile.get_attribute("water")))
-	var ice_pts: float = maxf(0.0, float(profile.get_attribute("ice")))
-	var earth_pts: float = maxf(0.0, float(profile.get_attribute("earth")))
-	var wind_pts: float = maxf(0.0, float(profile.get_attribute("wind")))
-	var lightning_pts: float = maxf(0.0, float(profile.get_attribute("lightning")))
+	var attrs: Dictionary = (profile.get("attributes") as Dictionary).duplicate(true)
+	var str_pts: float = maxf(0.0, float(profile.call("get_attribute", "strength")))
+	var def_pts: float = maxf(0.0, float(profile.call("get_attribute", "defense")))
+	var spd_pts: float = maxf(0.0, float(profile.call("get_attribute", "attack_speed")))
+	var eva_pts: float = maxf(0.0, float(profile.call("get_attribute", "evasion")))
+	var cc_pts: float = maxf(0.0, float(profile.call("get_attribute", "critical_chance")))
+	var cd_pts: float = maxf(0.0, float(profile.call("get_attribute", "critical_damage")))
+	var fire_pts: float = maxf(0.0, float(profile.call("get_attribute", "fire")))
+	var water_pts: float = maxf(0.0, float(profile.call("get_attribute", "water")))
+	var ice_pts: float = maxf(0.0, float(profile.call("get_attribute", "ice")))
+	var earth_pts: float = maxf(0.0, float(profile.call("get_attribute", "earth")))
+	var wind_pts: float = maxf(0.0, float(profile.call("get_attribute", "wind")))
+	var lightning_pts: float = maxf(0.0, float(profile.call("get_attribute", "lightning")))
 
 	# Diminishing, readable scaling for non-damage attributes
 	var defense_val: float = 12.0 * (def_pts / (def_pts + 12.0)) if def_pts > 0.0 else 0.0
@@ -601,8 +612,8 @@ static func compute_derived_stats(profile: Variant) -> Dictionary:
 		"evasion": evasion_chance,
 		"crit_chance": crit_chance,
 		"crit_damage": crit_multiplier,
-		"max_hp": float(profile.get_effective_max_hp()),
-		"max_stamina": float(profile.get_effective_max_stamina()),
-		"max_mana": float(profile.get_effective_max_mana()),
-		"health_regen_per_sec": float(profile.health_regen_per_sec),
+		"max_hp": float(profile.call("get_effective_max_hp")),
+		"max_stamina": float(profile.call("get_effective_max_stamina")),
+		"max_mana": float(profile.call("get_effective_max_mana")),
+		"health_regen_per_sec": float(profile.get("health_regen_per_sec")),
 	}

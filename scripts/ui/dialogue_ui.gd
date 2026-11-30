@@ -423,7 +423,7 @@ func _refresh_vote_panel() -> void:
 			var pid: int = int(pid_val)
 			var pname: String = "Player %d" % (pid + 1)
 			if coop != null:
-				var prof: Variant = coop.call("get_player", pid)
+				var prof: RefCounted = coop.call("get_player", pid) as RefCounted
 				if prof != null:
 					pname = str(prof.get("display_name"))
 

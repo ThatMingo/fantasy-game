@@ -603,6 +603,7 @@ func _on_portal_triggered(portal: DoorPortal) -> void:
 
 func _transition_with_fade(midpoint_fn: Callable) -> void:
 	_is_transitioning = true
+	@warning_ignore("missing_await")
 	_fade_transition_async(midpoint_fn)
 
 

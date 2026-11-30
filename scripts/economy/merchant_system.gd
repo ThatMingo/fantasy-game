@@ -117,7 +117,7 @@ func _make_merchant_stock(
 
 func get_merchant_stock(merchant_type: String) -> Dictionary:
 	if not _stock_cache.has(merchant_type):
-		return _stock_cache.get("main_zone_merchant", {}).duplicate(true)
+		return (_stock_cache.get("main_zone_merchant", {}) as Dictionary).duplicate(true)
 	return (_stock_cache[merchant_type] as Dictionary).duplicate(true)
 
 
@@ -162,7 +162,7 @@ func refill_potions(
 		}
 	var price: int = get_potion_refill_price_per_charge(location_type)
 	var target: int = missing if desired_charges < 0 else mini(missing, desired_charges)
-	var affordable: int = mini(target, int(gold / maxi(1, price)))
+	var affordable: int = mini(target, int(floor(float(gold) / float(maxi(1, price)))))
 	if affordable <= 0:
 		return {
 			"success": false,

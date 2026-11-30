@@ -64,10 +64,10 @@ func _run_all_tests() -> void:
 
 	await _test_all_weapon_categories_and_heavy_attack(test_root)
 	await _test_health_regeneration(test_root)
-	await _test_elemental_interactions(test_root, bus)
-	await _test_confusion_behavior(test_root)
-	await _test_enemy_archetypes_elites_and_boss(test_root)
-	await _test_encounter_manager_and_respawning(test_root, world_state)
+	_test_elemental_interactions(test_root, bus)
+	_test_confusion_behavior(test_root)
+	_test_enemy_archetypes_elites_and_boss(test_root)
+	_test_encounter_manager_and_respawning(test_root, world_state)
 
 	_ElementalInteractionsScript.call("clear_all")
 	coop.call("reset_default_couch_session")
@@ -161,7 +161,7 @@ func _test_all_weapon_categories_and_heavy_attack(test_root: Node3D) -> void:
 	# Sprint consumes 0 Stamina; Heavy Attack consumes weapon_def.heavy_stamina_cost, staggers & knocks back
 	player.call("set_weapon", "iron_greatsword")
 	var gs_def: CombatTypes.WeaponDef = CombatTypes.get_weapon("iron_greatsword")
-	var prof: Variant = player.get("profile")
+	var prof: RefCounted = player.get("profile") as RefCounted
 	prof.set("stamina", prof.call("get_effective_max_stamina"))
 	var stam_before_sprint: float = float(prof.get("stamina"))
 	var sprint_frame: PlayerInputFrame = PlayerInputFrame.new()
@@ -205,7 +205,7 @@ func _test_all_weapon_categories_and_heavy_attack(test_root: Node3D) -> void:
 
 func _test_health_regeneration(test_root: Node3D) -> void:
 	var p: CharacterBody3D = _make_player(test_root, 0, Vector3(-8.0, 0.1, 0.0))
-	var prof: Variant = p.get("profile")
+	var prof: RefCounted = p.get("profile") as RefCounted
 	prof.set("health_regen_per_sec", 2.0)
 	prof.set("hp", 40.0)
 	prof.set("is_downed", false)
@@ -483,7 +483,7 @@ func _test_encounter_manager_and_respawning(test_root: Node3D, world_state: Node
 
 	# 4. Environmental hazards (bramble_patch + arcane_crystal)
 	var test_player: CharacterBody3D = _make_player(test_root, 1, Vector3(52.0, 0.1, 0.0))
-	var tp_prof: Variant = test_player.get("profile")
+	var tp_prof: RefCounted = test_player.get("profile") as RefCounted
 	tp_prof.set("hp", 100.0)
 	var thorns: Node3D = mgr.call("spawn_environmental_hazard", "test_bramble_patch", "bramble_patch", Vector3(52.0, 0.0, 0.0), 2.8, Terms.ZoneId.SUNLIT_MEADOW) as Node3D
 	var hp_before_hazard: float = float(tp_prof.get("hp"))

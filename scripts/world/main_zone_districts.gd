@@ -79,11 +79,11 @@ static func make_stylized_cobble_material(
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGB8)
 	img.fill(mortar_color)
 	var rows: int = 4 if is_plaza else 6
-	var row_h: int = 128 / rows
+	var row_h: int = int(floor(128.0 / float(rows)))
 	var cols: int = 4 if is_plaza else 5
-	var col_w: int = 128 / cols
+	var col_w: int = int(floor(128.0 / float(cols)))
 	for r: int in range(rows):
-		var offset_x: int = (col_w / 2) if (r % 2 == 1) else 0
+		var offset_x: int = int(floor(float(col_w) * 0.5)) if (r % 2 == 1) else 0
 		for c: int in range(cols + 1):
 			var seed_val: int = (r * 31 + c * 17) % 11
 			var shade: float = 0.94 + float(seed_val) * 0.012
@@ -601,7 +601,7 @@ static func build_kenney_building(
 	var total_w: float = float(nx) * tile
 	var total_d: float = float(nz) * tile
 	var wall_h: float = float(floors) * tile
-	var door_col: int = clampi(int(opts.get("door_col", nx / 2)), 0, nx - 1)
+	var door_col: int = clampi(int(opts.get("door_col", int(floor(float(nx) * 0.5)))), 0, nx - 1)
 	var has_door: bool = bool(opts.get("has_door", false))
 	var door_glow: Material = opts.get("door_glow", null) as Material
 	var wall_tint: Color = opts.get("wall_tint", Color(0.95, 0.87, 0.76)) as Color

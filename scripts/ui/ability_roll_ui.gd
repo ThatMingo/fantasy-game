@@ -122,7 +122,7 @@ func open_roll_modal(p_player_id: int = 0, rng_seed: int = -1) -> bool:
 	_ensure_systems()
 	_build_ui_if_needed()
 	_player_id = p_player_id
-	var profile: Variant = _get_profile(_player_id)
+	var profile: RefCounted = _get_profile(_player_id)
 	if profile == null:
 		return false
 
@@ -157,7 +157,7 @@ func close_ui() -> void:
 
 func reroll_current(rng_seed: int = -1) -> bool:
 	_ensure_systems()
-	var profile: Variant = _get_profile(_player_id)
+	var profile: RefCounted = _get_profile(_player_id)
 	if profile == null or _current_options.is_empty():
 		return false
 	var next_opts: Array[Dictionary] = roll_system.reroll_options(profile, _current_options, rng_seed)
@@ -171,7 +171,7 @@ func reroll_current(rng_seed: int = -1) -> bool:
 
 func choose_option(index_or_ability_id: Variant) -> Dictionary:
 	_ensure_systems()
-	var profile: Variant = _get_profile(_player_id)
+	var profile: RefCounted = _get_profile(_player_id)
 	if profile == null:
 		return { "ok": false, "reason": "no_profile" }
 
@@ -206,7 +206,7 @@ func choose_option(index_or_ability_id: Variant) -> Dictionary:
 
 func confirm_zone_swap(slot_idx: int) -> bool:
 	_ensure_systems()
-	var profile: Variant = _get_profile(_player_id)
+	var profile: RefCounted = _get_profile(_player_id)
 	if profile == null or _pending_swap_ability_id.is_empty():
 		return false
 	var swapped: bool = roll_system.equip_ability(profile, _pending_swap_ability_id, slot_idx, true)
@@ -473,7 +473,7 @@ func _create_roll_card(index: int) -> Dictionary:
 
 
 func _refresh_all() -> void:
-	var profile: Variant = _get_profile(_player_id)
+	var profile: RefCounted = _get_profile(_player_id)
 	if profile == null:
 		return
 
@@ -520,7 +520,7 @@ func _apply_controller_focus() -> void:
 			ControllerUIHelper.grab_first_focus(_main_panel)
 
 
-func _refresh_roll_view(profile: Variant) -> void:
+func _refresh_roll_view(profile: RefCounted) -> void:
 	var has_options: bool = not _current_options.is_empty()
 	_cards_row.visible = has_options
 	_roll_empty_label.visible = not has_options
@@ -598,7 +598,7 @@ func _refresh_roll_view(profile: Variant) -> void:
 	_roll_status_label.text = "Choose 1 of 3 abilities." if has_options else "Ready."
 
 
-func _refresh_library_view(profile: Variant) -> void:
+func _refresh_library_view(profile: RefCounted) -> void:
 	var in_main_zone: bool = roll_system.can_change_loadout(profile)
 	if in_main_zone:
 		_zone_lock_label.text = "Main Zone: Freely equip up to 2 Active & 3 Passive Abilities from your Library."
@@ -691,7 +691,7 @@ func _refresh_library_view(profile: Variant) -> void:
 			row.add_child(btn)
 
 
-func _show_swap_modal(profile: Variant, ability_id: String) -> void:
+func _show_swap_modal(profile: RefCounted, ability_id: String) -> void:
 	if _swap_modal == null:
 		return
 	var def: CombatTypes.AbilityDef = CombatTypes.get_ability(ability_id)
@@ -742,11 +742,11 @@ func _get_autoload(autoload_name: String) -> Node:
 	return null
 
 
-func _get_profile(p_player_id: int) -> Variant:
+func _get_profile(p_player_id: int) -> RefCounted:
 	var coop: Node = _get_autoload("CoopSession")
 	if coop == null:
 		return null
-	return coop.call("get_player", p_player_id)
+	return coop.call("get_player", p_player_id) as RefCounted
 
 
 func _get_pending_roll_count(p_player_id: int) -> int:

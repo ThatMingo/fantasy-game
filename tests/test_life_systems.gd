@@ -19,7 +19,7 @@ func _assert(cond: bool, msg: String) -> void:
 
 
 func _new_profile(pid: int = 0) -> RefCounted:
-	var p: RefCounted = _coop_script.PlayerProfile.new()
+	var p: RefCounted = _coop_script.call("create_profile_instance") as RefCounted
 	p.set("player_id", pid)
 	p.set("character_slot", pid % 5)
 	p.set("display_name", "Tester_%d" % pid)

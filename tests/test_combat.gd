@@ -352,9 +352,9 @@ func _test_abilities_and_synergies() -> void:
 	root.add_child(p1)
 	root.add_child(enemy)
 
-	var pip_profile: Variant = coop.call("get_player", 0)
+	var pip_profile: RefCounted = coop.call("get_player", 0) as RefCounted
 	p0.stats = { "attributes": pip_profile.get("attributes") }
-	var clover_profile: Variant = coop.call("get_player", 1)
+	var clover_profile: RefCounted = coop.call("get_player", 1) as RefCounted
 	p1.stats = { "attributes": clover_profile.get("attributes") }
 
 	var runner0: AbilityRunner = AbilityRunner.new()

@@ -143,15 +143,15 @@ func _get_autoload(autoload_name: String) -> Node:
 	return null
 
 
-func _get_profile() -> Variant:
+func _get_profile() -> RefCounted:
 	var coop: Node = _get_autoload("CoopSession")
 	if coop == null:
 		return null
-	return coop.call("get_player", player_id)
+	return coop.call("get_player", player_id) as RefCounted
 
 
 func can_cast_ability(slot_idx: int) -> Dictionary:
-	var profile: Variant = _get_profile()
+	var profile: RefCounted = _get_profile()
 	if profile == null:
 		return { "ok": false, "reason": "no_profile", "ability": null }
 	if bool(profile.get("is_downed")) or (owner_actor != null and owner_actor.has_method("is_downed") and bool(owner_actor.call("is_downed"))):
@@ -164,7 +164,7 @@ func can_cast_ability(slot_idx: int) -> Dictionary:
 	return _can_cast_ability_def(profile, ability_id)
 
 
-func _can_cast_ability_def(profile: Variant, ability_id: String) -> Dictionary:
+func _can_cast_ability_def(profile: RefCounted, ability_id: String) -> Dictionary:
 	var ability: CombatTypes.AbilityDef = CombatTypes.get_ability(ability_id)
 	if ability == null:
 		return { "ok": false, "reason": "unknown_ability", "ability": null }
@@ -185,7 +185,7 @@ func trigger_ability(
 	origin: Vector3 = Vector3.INF,
 	facing: Vector3 = Vector3.ZERO
 ) -> bool:
-	var profile: Variant = _get_profile()
+	var profile: RefCounted = _get_profile()
 	var check: Dictionary = can_cast_ability(slot_idx)
 	var ability: CombatTypes.AbilityDef = check.get("ability", null) as CombatTypes.AbilityDef
 	if not bool(check.get("ok", false)) or ability == null or profile == null:
@@ -210,7 +210,7 @@ func trigger_synergy(
 	origin: Vector3 = Vector3.INF,
 	facing: Vector3 = Vector3.ZERO
 ) -> bool:
-	var profile: Variant = _get_profile()
+	var profile: RefCounted = _get_profile()
 	if profile == null:
 		ability_failed.emit(player_id, "", "no_profile")
 		return false
@@ -296,7 +296,7 @@ func check_weapon_elemental_interaction(
 
 	_recent_ability_fields[matched_idx]["weapon_reacted"] = true
 
-	var profile: Variant = _get_profile()
+	var profile: RefCounted = _get_profile()
 	var attacker_stats: Dictionary = _build_stats(profile)
 	var src_pid: int = attacker_id_override if attacker_id_override >= 0 else player_id
 
@@ -332,7 +332,7 @@ func check_weapon_elemental_interaction(
 
 func _execute_ability(
 	ability: CombatTypes.AbilityDef,
-	profile: Variant,
+	profile: RefCounted,
 	origin: Vector3,
 	facing: Vector3
 ) -> void:
@@ -483,7 +483,7 @@ func _execute_ability(
 
 func _execute_spark_chain_arc(
 	ability: CombatTypes.AbilityDef,
-	profile: Variant,
+	profile: RefCounted,
 	origin: Vector3,
 	attacker_stats: Dictionary,
 	max_targets: int
@@ -508,7 +508,7 @@ func _execute_spark_chain_arc(
 
 func _apply_shadow_lunge_damage(
 	ability: CombatTypes.AbilityDef,
-	profile: Variant,
+	profile: RefCounted,
 	center: Vector3,
 	radius: float,
 	attacker_stats: Dictionary,
@@ -534,7 +534,7 @@ func _apply_shadow_lunge_damage(
 
 func _apply_hearthfire_splash_if_active(
 	ability: CombatTypes.AbilityDef,
-	profile: Variant,
+	profile: RefCounted,
 	origin: Vector3,
 	attacker_stats: Dictionary
 ) -> void:
@@ -550,7 +550,7 @@ func _apply_hearthfire_splash_if_active(
 	_apply_aoe_damage(origin, ability.radius * 1.1, splash_pkt, attacker_stats)
 
 
-func _apply_overflowing_font_cdr(profile: Variant, cast_ability_id: String) -> void:
+func _apply_overflowing_font_cdr(profile: RefCounted, cast_ability_id: String) -> void:
 	if profile == null:
 		return
 	var mods: Dictionary = PassiveAbilityEngine.evaluate_profile(profile)
@@ -611,7 +611,7 @@ func _register_and_check_coop_synergy(ability: CombatTypes.AbilityDef, origin: V
 		var partner_mult: float = float(partner_entry.get("power_mult", 1.0))
 		_recent_ability_fields.remove_at(matched_idx)
 
-		var profile: Variant = _get_profile()
+		var profile: RefCounted = _get_profile()
 		var my_mult: float = AbilityRollSystem.get_ability_power_multiplier(profile, ability.id)
 		var avg_mult: float = 0.5 * (partner_mult + my_mult)
 
@@ -620,7 +620,7 @@ func _register_and_check_coop_synergy(ability: CombatTypes.AbilityDef, origin: V
 		_execute_synergy_burst(matched_synergy, participants, center, _resolve_facing(Vector3.ZERO), avg_mult)
 		return
 
-	var cast_profile: Variant = _get_profile()
+	var cast_profile: RefCounted = _get_profile()
 	var cast_mult: float = AbilityRollSystem.get_ability_power_multiplier(cast_profile, ability.id)
 	_recent_ability_fields.append({
 		"ability_id": ability.id,
@@ -641,7 +641,7 @@ func _execute_synergy_burst(
 	facing: Vector3,
 	level_mult: float = 1.0
 ) -> void:
-	var profile: Variant = _get_profile()
+	var profile: RefCounted = _get_profile()
 	var attacker_stats: Dictionary = _build_stats(profile)
 	var mods: Dictionary = attacker_stats.get("passive_modifiers", {}) as Dictionary
 	var dmg_scale: float = level_mult * (1.0 + float(mods.get("bonus_damage_pct", 0.0)))
@@ -693,7 +693,7 @@ func _execute_synergy_burst(
 
 func _apply_mending_bloom(
 	ability: CombatTypes.AbilityDef,
-	profile: Variant,
+	profile: RefCounted,
 	origin: Vector3,
 	eff_radius: float = -1.0,
 	is_final: bool = false
@@ -835,7 +835,7 @@ func _spawn_projectile(
 	return proj
 
 
-func _make_ability_packet(ability: CombatTypes.AbilityDef, profile: Variant, origin: Vector3) -> CombatTypes.DamagePacket:
+func _make_ability_packet(ability: CombatTypes.AbilityDef, profile: RefCounted, origin: Vector3) -> CombatTypes.DamagePacket:
 	var stats: Dictionary = _build_stats(profile)
 	var level_mult: float = AbilityRollSystem.get_ability_power_multiplier(profile, ability.id)
 	var mods: Dictionary = stats.get("passive_modifiers", {}) as Dictionary
@@ -855,7 +855,7 @@ func _make_ability_packet(ability: CombatTypes.AbilityDef, profile: Variant, ori
 	return pkt
 
 
-func _build_stats(profile: Variant) -> Dictionary:
+func _build_stats(profile: RefCounted) -> Dictionary:
 	var base_stats: Dictionary = {}
 	if owner_actor != null and owner_actor.has_method("get_combat_stats"):
 		base_stats = CombatResolver.get_actor_stats(owner_actor)

@@ -443,9 +443,9 @@ static func get_template_ids(include_cosmetics: bool = true) -> Array[String]:
 	return ids
 
 
-static func _pick_optional_passive(slot: Terms.EquipmentSlot, rarity: Terms.GearRarity, rng: RandomNumberGenerator = null) -> Dictionary:
+static func _pick_optional_passive(p_slot: Terms.EquipmentSlot, p_rarity: Terms.GearRarity, rng: RandomNumberGenerator = null) -> Dictionary:
 	var roll_chance: float = 0.0
-	match rarity:
+	match p_rarity:
 		Terms.GearRarity.COMMON:
 			roll_chance = 0.10
 		Terms.GearRarity.UNCOMMON:
@@ -467,39 +467,39 @@ static func _pick_optional_passive(slot: Terms.EquipmentSlot, rarity: Terms.Gear
 			"id": "hearth_mending",
 			"name": "Hearth Mending",
 			"description": "Passively restores extra Health over time.",
-			"stat_bonuses": {"health_regen": 1.2 if rarity == Terms.GearRarity.GODLIKE else 0.5},
+			"stat_bonuses": {"health_regen": 1.2 if p_rarity == Terms.GearRarity.GODLIKE else 0.5},
 		},
 		{
 			"id": "keen_edge",
 			"name": "Keen Insight",
 			"description": "Sharpens strike precision.",
-			"stat_bonuses": {"critical_chance": 0.08 if rarity == Terms.GearRarity.GODLIKE else 0.03},
+			"stat_bonuses": {"critical_chance": 0.08 if p_rarity == Terms.GearRarity.GODLIKE else 0.03},
 		},
 		{
 			"id": "wind_stride",
 			"name": "Wind Stride",
 			"description": "Lightens footwork and evasion.",
-			"stat_bonuses": {"evasion": 6 if rarity == Terms.GearRarity.GODLIKE else 2},
+			"stat_bonuses": {"evasion": 6 if p_rarity == Terms.GearRarity.GODLIKE else 2},
 		},
 		{
 			"id": "iron_resolve",
 			"name": "Iron Resolve",
 			"description": "Bolsters resilience against incoming blows.",
-			"stat_bonuses": {"defense": 6 if rarity == Terms.GearRarity.GODLIKE else 2},
+			"stat_bonuses": {"defense": 6 if p_rarity == Terms.GearRarity.GODLIKE else 2},
 		},
 		{
 			"id": "arcane_well",
 			"name": "Arcane Wellspring",
 			"description": "Expands Mana reserves for spells.",
-			"stat_bonuses": {"mana": 20 if rarity == Terms.GearRarity.GODLIKE else 8},
+			"stat_bonuses": {"mana": 20 if p_rarity == Terms.GearRarity.GODLIKE else 8},
 		},
 	]
-	if slot == Terms.EquipmentSlot.WEAPON:
+	if p_slot == Terms.EquipmentSlot.WEAPON:
 		pool.append({
 			"id": "battle_fervor",
 			"name": "Battle Fervor",
 			"description": "Hastens basic weapon swings.",
-			"stat_bonuses": {"attack_speed": 0.16 if rarity == Terms.GearRarity.GODLIKE else 0.06},
+			"stat_bonuses": {"attack_speed": 0.16 if p_rarity == Terms.GearRarity.GODLIKE else 0.06},
 		})
 	var idx: int = rng.randi_range(0, pool.size() - 1) if rng != null else randi_range(0, pool.size() - 1)
 	return pool[idx].duplicate(true)

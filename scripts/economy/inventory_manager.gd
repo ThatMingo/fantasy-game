@@ -606,6 +606,6 @@ func _resolve_drop_position(profile: RefCounted, world_pos: Vector3) -> Vector3:
 			var raw_pid: Variant = node.get("player_id")
 			if raw_pid != null and int(raw_pid) == pid:
 				var p3d: Node3D = node as Node3D
-				var facing: Vector3 = p3d.get_facing_dir() if p3d.has_method("get_facing_dir") else Vector3.FORWARD
+				var facing: Vector3 = (p3d.call("get_facing_dir") as Vector3) if p3d.has_method("get_facing_dir") else Vector3.FORWARD
 				return p3d.global_position + facing * 0.9
 	return world_pos
