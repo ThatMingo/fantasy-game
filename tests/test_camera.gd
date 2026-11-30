@@ -152,6 +152,24 @@ func _run_tests() -> void:
 	rig.call("update_camera", 0.016)
 	_assert_fixed_angle(cam_a, "Shaking CameraA preserves fixed angle")
 
+	# 6b. adjust_solo_zoom works in solo mode, clamps within SOLO_MIN_DIST..SOLO_MAX_DIST, and is ignored in couch co-op
+	var couch_zoom_before: float = float(rig.call("get_solo_zoom"))
+	rig.call("adjust_solo_zoom", -2.0)
+	_assert_near(float(rig.call("get_solo_zoom")), couch_zoom_before, 0.01, "adjust_solo_zoom ignored in 2P couch co-op")
+	var solo_targets: Array[Node3D] = [p1]
+	rig.call("set_tracked_targets", solo_targets)
+	rig.call("snap_to_targets")
+	var solo_start: float = float(rig.call("get_solo_zoom"))
+	rig.call("adjust_solo_zoom", -2.0)
+	_assert_near(float(rig.call("get_solo_zoom")), solo_start - 2.0, 0.01, "adjust_solo_zoom zooms in during solo play")
+	rig.call("adjust_solo_zoom", -999.0)
+	_assert_near(float(rig.call("get_solo_zoom")), float(rig_script.get("SOLO_MIN_DIST")), 0.01, "adjust_solo_zoom clamps at SOLO_MIN_DIST")
+	rig.call("adjust_solo_zoom", 999.0)
+	_assert_near(float(rig.call("get_solo_zoom")), float(rig_script.get("SOLO_MAX_DIST")), 0.01, "adjust_solo_zoom clamps at SOLO_MAX_DIST")
+	rig.call("clear_solo_zoom_override")
+	rig.call("set_tracked_targets", targets)
+	rig.call("snap_to_targets")
+
 	# 7. GameHUD + DamageNumber + AudioManager headless lifecycle
 	var hud: CanvasLayer = hud_script.new() as CanvasLayer
 	root.add_child(hud)

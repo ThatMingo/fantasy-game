@@ -415,6 +415,14 @@ func set_solo_zoom(dist: float) -> void:
 	solo_zoom_distance = clampf(dist, SOLO_MIN_DIST, SOLO_MAX_DIST)
 
 
+func adjust_solo_zoom(delta_dist: float) -> void:
+	# Individual zoom adjustment is only available in single-player / non-couch framing
+	if _get_valid_targets().size() > 1:
+		return
+	var next_dist: float = clampf(get_solo_zoom() + delta_dist, SOLO_MIN_DIST, SOLO_MAX_DIST)
+	set_solo_zoom(next_dist)
+
+
 func clear_solo_zoom_override() -> void:
 	_solo_zoom_overridden = false
 

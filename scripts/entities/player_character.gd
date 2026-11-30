@@ -802,6 +802,13 @@ func get_facing_dir() -> Vector3:
 	return _facing_dir
 
 
+func set_facing_dir(dir: Vector3) -> void:
+	var flat: Vector3 = Vector3(dir.x, 0.0, dir.z)
+	if flat.length_squared() > 0.0001:
+		_facing_dir = flat.normalized()
+		_sync_visual_facing()
+
+
 func apply_damage_result(result: CombatTypes.DamageResult, packet: CombatTypes.DamagePacket = null) -> void:
 	if profile == null or result == null:
 		return
