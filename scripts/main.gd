@@ -29,7 +29,8 @@ var housing_system: HousingSystem
 var guild_system: GuildSystem
 var arena_training_system: ArenaTrainingSystem
 
-# 7 UI CanvasLayer overlays + Debug Menu
+# UI CanvasLayer overlays + Title Screen + Debug Menu
+var title_screen_ui: TitleScreenUI
 var character_creation_ui: CharacterCreationUI
 var ability_roll_ui: AbilityRollUI
 var inventory_shop_ui: InventoryShopUI
@@ -38,6 +39,10 @@ var map_ui: MapUI
 var life_systems_ui: LifeSystemsUI
 var settings_ui: SettingsUI
 var debug_menu_ui: DebugMenuUI
+
+var _in_title_screen: bool = false
+var _creating_from_title: bool = false
+var _last_creation_skip_intro: bool = true
 
 var players_container: Node3D
 var enemies_container: Node3D
@@ -66,6 +71,8 @@ func _ready() -> void:
 	_build_world_and_systems()
 	_attach_ui_overlays()
 	_connect_global_events()
+	_load_saved_account_state()
+	enter_title_screen()
 
 
 func _exit_tree() -> void:
@@ -231,6 +238,22 @@ func _build_world_and_systems() -> void:
 
 
 func _attach_ui_overlays() -> void:
+	title_screen_ui = TitleScreenUI.new()
+	title_screen_ui.name = "TitleScreenUI"
+	add_child(title_screen_ui)
+	if not title_screen_ui.continue_requested.is_connected(_on_title_continue_requested):
+		title_screen_ui.continue_requested.connect(_on_title_continue_requested)
+	if not title_screen_ui.play_character_requested.is_connected(_on_title_play_character_requested):
+		title_screen_ui.play_character_requested.connect(_on_title_play_character_requested)
+	if not title_screen_ui.create_character_requested.is_connected(_on_title_create_character_requested):
+		title_screen_ui.create_character_requested.connect(_on_title_create_character_requested)
+	if not title_screen_ui.delete_character_requested.is_connected(_on_title_delete_character_requested):
+		title_screen_ui.delete_character_requested.connect(_on_title_delete_character_requested)
+	if not title_screen_ui.settings_requested.is_connected(_on_title_settings_requested):
+		title_screen_ui.settings_requested.connect(_on_title_settings_requested)
+	if not title_screen_ui.quit_requested.is_connected(_on_title_quit_requested):
+		title_screen_ui.quit_requested.connect(_on_title_quit_requested)
+
 	character_creation_ui = CharacterCreationUI.new()
 	character_creation_ui.name = "CharacterCreationUI"
 	add_child(character_creation_ui)
@@ -305,8 +328,10 @@ func _attach_ui_overlays() -> void:
 	if not debug_menu_ui.toggle_split_camera_test_requested.is_connected(_on_debug_toggle_split_camera_test):
 		debug_menu_ui.toggle_split_camera_test_requested.connect(_on_debug_toggle_split_camera_test)
 
-	if not character_creation_ui.ui_closed.is_connected(_on_any_modal_closed):
-		character_creation_ui.ui_closed.connect(_on_any_modal_closed)
+	if not character_creation_ui.ui_closed.is_connected(_on_character_creation_closed):
+		character_creation_ui.ui_closed.connect(_on_character_creation_closed)
+	if not character_creation_ui.creation_completed_with_options.is_connected(_on_character_creation_completed_with_options):
+		character_creation_ui.creation_completed_with_options.connect(_on_character_creation_completed_with_options)
 	if not character_creation_ui.creation_completed.is_connected(_on_character_creation_completed):
 		character_creation_ui.creation_completed.connect(_on_character_creation_completed)
 	if not character_creation_ui.species_changed.is_connected(_on_character_species_changed):
@@ -356,6 +381,10 @@ func _attach_ui_overlays() -> void:
 			hud.open_settings_requested.connect(_on_hud_open_settings)
 		if not hud.save_game_requested.is_connected(_on_hud_save_game):
 			hud.save_game_requested.connect(_on_hud_save_game)
+		if not hud.open_party_requested.is_connected(_on_hud_open_party):
+			hud.open_party_requested.connect(_on_hud_open_party)
+		if not hud.return_to_title_requested.is_connected(_on_hud_return_to_title):
+			hud.return_to_title_requested.connect(_on_hud_return_to_title)
 
 
 func sync_camera_targets() -> void:
@@ -618,6 +647,12 @@ func _connect_global_events() -> void:
 		EventBus.objective_updated.connect(_on_objective_updated)
 	if not EventBus.home_updated.is_connected(_on_home_updated):
 		EventBus.home_updated.connect(_on_home_updated)
+	if not EventBus.character_leveled_up.is_connected(_on_autosave_leveled_up):
+		EventBus.character_leveled_up.connect(_on_autosave_leveled_up)
+	if not EventBus.quest_updated.is_connected(_on_autosave_quest_updated):
+		EventBus.quest_updated.connect(_on_autosave_quest_updated)
+	if not EventBus.player_zone_changed.is_connected(_on_autosave_zone_changed):
+		EventBus.player_zone_changed.connect(_on_autosave_zone_changed)
 	if not InputRouter.debug_menu_requested.is_connected(_on_debug_menu_requested):
 		InputRouter.debug_menu_requested.connect(_on_debug_menu_requested)
 	if not InputRouter.map_requested.is_connected(_on_input_map_requested):
@@ -645,6 +680,12 @@ func _disconnect_global_events() -> void:
 		EventBus.objective_updated.disconnect(_on_objective_updated)
 	if EventBus.home_updated.is_connected(_on_home_updated):
 		EventBus.home_updated.disconnect(_on_home_updated)
+	if EventBus.character_leveled_up.is_connected(_on_autosave_leveled_up):
+		EventBus.character_leveled_up.disconnect(_on_autosave_leveled_up)
+	if EventBus.quest_updated.is_connected(_on_autosave_quest_updated):
+		EventBus.quest_updated.disconnect(_on_autosave_quest_updated)
+	if EventBus.player_zone_changed.is_connected(_on_autosave_zone_changed):
+		EventBus.player_zone_changed.disconnect(_on_autosave_zone_changed)
 	if InputRouter.debug_menu_requested.is_connected(_on_debug_menu_requested):
 		InputRouter.debug_menu_requested.disconnect(_on_debug_menu_requested)
 	if InputRouter.map_requested.is_connected(_on_input_map_requested):
@@ -1120,7 +1161,30 @@ func _get_player_drop_position(player_id: int) -> Vector3:
 	return Vector3(-2.0, 0.2, -1.0)
 
 
+func _on_character_creation_completed_with_options(_created: Array, skip_intro: bool) -> void:
+	_last_creation_skip_intro = skip_intro
+	_creating_from_title = false
+
+
+func _on_character_creation_closed() -> void:
+	if _creating_from_title and _in_title_screen:
+		_creating_from_title = false
+		if title_screen_ui != null:
+			title_screen_ui.open_title(save_manager)
+			title_screen_ui.open_characters_view()
+	_on_any_modal_closed()
+
+
 func _on_character_creation_completed(_created: Array = []) -> void:
+	var was_from_title: bool = _in_title_screen
+	_creating_from_title = false
+	if _in_title_screen:
+		_in_title_screen = false
+		if title_screen_ui != null:
+			title_screen_ui.close_title()
+		if hud != null:
+			hud.visible = true
+
 	var prev_positions: Dictionary = {}
 	for p: PlayerCharacter in player_nodes:
 		if is_instance_valid(p):
@@ -1136,14 +1200,19 @@ func _on_character_creation_completed(_created: Array = []) -> void:
 	for i: int in range(profiles.size()):
 		var prof: CoopSession.PlayerProfile = profiles[i]
 		housing_system.ensure_starting_home(prof)
-		if prev_positions.has(prof.player_id):
+		if not was_from_title and prev_positions.has(prof.player_id):
 			spawns.append(prev_positions[prof.player_id] as Vector3)
 		else:
 			spawns.append(Vector3(-2.0 + float(i) * 2.2, 0.2, -2.0))
 	_spawn_players(spawns)
+	InputRouter.sync_player_devices_with_session()
 	sync_camera_targets()
 	if hud != null:
 		hud.refresh_hud()
+	_trigger_gameplay_autosave()
+	if not _last_creation_skip_intro and not profiles.is_empty():
+		_last_creation_skip_intro = true
+		_start_short_introduction(profiles[0])
 
 
 func _on_character_species_changed(player_id: int, _species_id: int) -> void:
@@ -1255,6 +1324,8 @@ func get_player_node(player_id: int) -> PlayerCharacter:
 
 
 func _is_any_modal_open() -> bool:
+	if title_screen_ui != null and title_screen_ui.is_open():
+		return true
 	if character_creation_ui != null and character_creation_ui.visible:
 		return true
 	if ability_roll_ui != null and ability_roll_ui.is_open():
@@ -1286,8 +1357,195 @@ func _on_any_modal_closed() -> void:
 	var any_modal: bool = _is_any_modal_open()
 	var pause_open: bool = hud != null and hud.is_pause_menu_visible()
 	InputRouter.set_ui_blocking_gameplay(any_modal or pause_open)
+	if title_screen_ui != null and title_screen_ui.is_open() and not (settings_ui != null and settings_ui.is_open()):
+		title_screen_ui.refresh_current_view()
 	if not any_modal and pause_open and hud != null:
 		hud.refocus_pause_menu()
+
+
+# ------------------------------------------------------------------
+# Title Screen, Reworked Save Flow, Short Introduction & Auto-Save
+# ------------------------------------------------------------------
+
+func _load_saved_account_state() -> void:
+	if save_manager == null:
+		return
+	save_manager.load_account()
+	if save_manager.has_any_save() and not CoopSession.has_created_first_character:
+		CoopSession.has_created_first_character = true
+
+
+func enter_title_screen() -> void:
+	_in_title_screen = true
+	_creating_from_title = false
+	WorldState.set_paused(false, 0)
+	if interior_manager != null and not interior_manager.get_current_building_id().is_empty():
+		interior_manager.exit_current_building(true)
+	if hud != null:
+		hud.visible = false
+	InputRouter.clear_all_personal_ui_states()
+	if title_screen_ui != null:
+		title_screen_ui.open_title(save_manager)
+	InputRouter.set_global_ui_active(true)
+
+
+func enter_gameplay_for_test() -> void:
+	_in_title_screen = false
+	_creating_from_title = false
+	if title_screen_ui != null:
+		title_screen_ui.close_title()
+	if hud != null:
+		hud.visible = true
+		hud.refresh_hud()
+	InputRouter.set_global_ui_active(false)
+	InputRouter.sync_player_devices_with_session()
+
+
+func _load_slot_and_enter_world(slot: int) -> void:
+	if save_manager == null:
+		return
+	var loaded: RefCounted = save_manager.load_character(slot)
+	if loaded == null or not (loaded is CoopSession.PlayerProfile):
+		EventBus.notification_banner.emit("Load Failed", "Could not load character from slot %d." % (slot + 1), Color(0.95, 0.42, 0.34))
+		return
+	var profile: CoopSession.PlayerProfile = loaded as CoopSession.PlayerProfile
+	CoopSession.set_single_player_session(profile)
+	_in_title_screen = false
+	_creating_from_title = false
+	if title_screen_ui != null:
+		title_screen_ui.close_title()
+	if hud != null:
+		hud.visible = true
+
+	for p: PlayerCharacter in player_nodes:
+		if is_instance_valid(p):
+			actor_map.erase(p.actor_id)
+			_player_hitboxes.erase(p.player_id)
+			ability_runners.erase(p.player_id)
+			p.queue_free()
+	player_nodes.clear()
+
+	housing_system.ensure_starting_home(profile)
+	var spawn_pos: Vector3 = Vector3(-2.0, 0.2, -2.0)
+	if profile.current_zone == Terms.ZoneId.SUNLIT_MEADOW:
+		spawn_pos = Vector3(0.0, 0.2, 42.0)
+	_spawn_players([spawn_pos])
+	InputRouter.sync_player_devices_with_session()
+	InputRouter.set_global_ui_active(false)
+	sync_camera_targets()
+	if interior_manager != null:
+		interior_manager.sync_starting_home(housing_system, profile)
+	if hud != null:
+		hud.refresh_hud()
+	save_manager.save_account()
+
+
+func _on_title_continue_requested(slot: int) -> void:
+	_load_slot_and_enter_world(slot)
+
+
+func _on_title_play_character_requested(slot: int) -> void:
+	_load_slot_and_enter_world(slot)
+
+
+func _on_title_create_character_requested(slot: int) -> void:
+	if character_creation_ui == null:
+		return
+	_creating_from_title = true
+	if title_screen_ui != null:
+		title_screen_ui.close_title()
+	character_creation_ui.open_single_player_creation(slot, true)
+	InputRouter.set_global_ui_active(true)
+
+
+func _on_title_delete_character_requested(slot: int) -> void:
+	if save_manager == null:
+		return
+	save_manager.delete_character(slot)
+	if CoopSession.last_played_slot == slot:
+		CoopSession.last_played_slot = save_manager.get_last_played_slot()
+	save_manager.save_account()
+
+
+func _on_title_settings_requested() -> void:
+	if settings_ui != null:
+		settings_ui.open_settings()
+
+
+func _on_title_quit_requested() -> void:
+	if save_manager != null and not _in_title_screen:
+		save_manager.trigger_auto_save()
+	get_tree().quit()
+
+
+func _on_hud_open_party() -> void:
+	EventBus.notification_banner.emit(
+		"Open Party (Placeholder)",
+		"Online hosting is coming soon. Friends can join locally in Main Zone with Options.",
+		Color(0.56, 0.84, 0.96)
+	)
+
+
+func _on_hud_return_to_title() -> void:
+	_trigger_gameplay_autosave()
+	WorldState.set_paused(false, 0)
+	if inventory_shop_ui != null and inventory_shop_ui.is_open():
+		inventory_shop_ui.close_ui()
+	if ability_roll_ui != null and ability_roll_ui.is_open():
+		ability_roll_ui.close_ui()
+	if character_creation_ui != null and character_creation_ui.visible:
+		character_creation_ui.close_ui()
+	if map_ui != null and map_ui.is_open():
+		map_ui.close_map()
+	if life_systems_ui != null and life_systems_ui.is_open():
+		life_systems_ui.close_ui()
+	if settings_ui != null and settings_ui.is_open():
+		settings_ui.close_settings()
+	if dialogue_ui != null and dialogue_ui.is_open():
+		dialogue_ui.close_dialogue()
+	enter_title_screen()
+
+
+func _start_short_introduction(profile: CoopSession.PlayerProfile) -> void:
+	if dialogue_ui == null or profile == null:
+		return
+	var pid: int = profile.player_id
+	var move_g: String = ControllerUIHelper.get_prompt_for_player("move", pid)
+	var dodge_g: String = ControllerUIHelper.get_prompt_for_player("dodge", pid)
+	var atk_g: String = ControllerUIHelper.get_prompt_for_player("attack", pid)
+	var heavy_g: String = ControllerUIHelper.get_prompt_for_player("heavy_attack", pid)
+	var interact_g: String = ControllerUIHelper.get_prompt_for_player("interact", pid)
+	var inv_g: String = ControllerUIHelper.get_prompt_for_player("open_inventory", pid)
+	var map_g: String = ControllerUIHelper.get_prompt_for_player("map", pid)
+	var lines: Array[String] = [
+		"Welcome to Sunlit Plaza, %s! This Main Zone is your safe hub for shops, crafting, the Bank, and your Starting Home above the inn." % profile.display_name,
+		"Move with %s. Tap %s to Dodge, or hold %s to Sprint without spending Stamina. Use %s for basic combos and %s for Heavy Attacks." % [move_g, dodge_g, dodge_g, atk_g, heavy_g],
+		"Press %s to talk to merchants, craft, or visit the Bank. Open your Inventory with %s or check the Map with %s anytime." % [interact_g, inv_g, map_g],
+		"Whenever you are ready for adventure—or after friends join on the couch with Options—head south through Adventurers' Gate to Sunlit Meadow!",
+	]
+	dialogue_ui.open_dialogue("Rowan", lines, "Main Zone Guide")
+
+
+func _trigger_gameplay_autosave() -> void:
+	if _in_title_screen or save_manager == null:
+		return
+	var locals: Array[CoopSession.PlayerProfile] = CoopSession.get_local_players()
+	if locals.is_empty():
+		return
+	save_manager.trigger_auto_save(locals)
+
+
+func _on_autosave_leveled_up(_pid: int, _lvl: int, _pts: int) -> void:
+	_trigger_gameplay_autosave()
+
+
+func _on_autosave_quest_updated(_qid: String, status: String, _prog: int, _targ: int) -> void:
+	if status == "completed":
+		_trigger_gameplay_autosave()
+
+
+func _on_autosave_zone_changed(_pid: int, _zone: Terms.ZoneId, _sub: Terms.SubzoneId) -> void:
+	_trigger_gameplay_autosave()
 
 
 func _on_interior_door_prompt_changed(prompt_text: String) -> void:

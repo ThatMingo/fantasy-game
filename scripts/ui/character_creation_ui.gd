@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Main-Zone Stat Redistribution, and Free Species-Changing Shop overlay.
 
 signal creation_completed(profiles: Array)
+signal creation_completed_with_options(profiles: Array, skip_introduction: bool)
 signal stat_redistribution_applied(player_id: int)
 signal species_changed(player_id: int, new_species: Terms.SpeciesId)
 signal ui_closed()
@@ -28,6 +29,8 @@ const COLOR_DISABLED_TINT: Color = Color(0.55, 0.55, 0.55, 0.68)
 
 var _mode: Mode = Mode.NONE
 var _player_count: int = 1
+var _target_character_slot: int = -1
+var _single_slot_mode: bool = false
 var _drafts: Array[CharacterProgression.CreationDraft] = []
 
 var _slot_widgets: Array[Dictionary] = []
@@ -51,6 +54,7 @@ var _count_buttons: Array[Button] = []
 var _body_container: Control
 var _start_button: Button
 var _close_button: Button
+var _skip_intro_check: CheckButton
 var _prompt_bar: HBoxContainer
 
 
@@ -148,6 +152,12 @@ func _build_shell() -> void:
 		header.add_child(c_btn)
 		_count_buttons.append(c_btn)
 
+	_skip_intro_check = CheckButton.new()
+	_skip_intro_check.name = "SkipIntroductionCheck"
+	_skip_intro_check.text = "Skip introduction"
+	_skip_intro_check.button_pressed = false
+	header.add_child(_skip_intro_check)
+
 	_start_button = _make_button("Start Adventure", func() -> void:
 		confirm_all()
 	)
@@ -184,6 +194,18 @@ func _clear_body() -> void:
 
 
 func open_creation(player_count: int = 1, allow_cancel: bool = false) -> void:
+	_single_slot_mode = false
+	_target_character_slot = -1
+	_open_creation_internal(player_count, allow_cancel, true)
+
+
+func open_single_player_creation(slot_idx: int, allow_cancel: bool = true) -> void:
+	_single_slot_mode = true
+	_target_character_slot = clampi(slot_idx, 0, SaveManager.MAX_CHARACTER_SLOTS - 1)
+	_open_creation_internal(1, allow_cancel, false)
+
+
+func _open_creation_internal(player_count: int, allow_cancel: bool, show_count_buttons: bool) -> void:
 	_build_shell()
 	_mode = Mode.CREATION
 	var coop: Node = _get_autoload("CoopSession")
@@ -195,10 +217,15 @@ func open_creation(player_count: int = 1, allow_cancel: bool = false) -> void:
 		draft.apply_suggested_defaults(slot)
 		_drafts.append(draft)
 
-	_title_label.text = "Character Creation"
+	_title_label.text = "Character Creation" if not _single_slot_mode else "New Character (Slot %d)" % (_target_character_slot + 1)
 	_subtitle_label.text = "Choose your species (cosmetic), weapon, Active & Passive Abilities, and allocate 10 Stat Points."
 	for btn: Button in _count_buttons:
-		btn.visible = true
+		btn.visible = show_count_buttons
+	if _skip_intro_check != null:
+		_skip_intro_check.visible = true
+		# Switched ON by default for every character after the Player's first; OFF for the Player's first
+		var has_first: bool = bool(coop.get("has_created_first_character")) if coop != null else false
+		_skip_intro_check.button_pressed = has_first
 	_start_button.visible = true
 	_close_button.visible = allow_cancel
 
@@ -209,6 +236,20 @@ func open_creation(player_count: int = 1, allow_cancel: bool = false) -> void:
 	ControllerUIHelper.apply_focus_visuals_recursive(_main_panel)
 	ControllerUIHelper.grab_first_focus(_body_container)
 	ControllerUIHelper.animate_modal_open(_main_panel)
+
+
+func is_skip_introduction_checked() -> bool:
+	return _skip_intro_check != null and _skip_intro_check.button_pressed
+
+
+func set_skip_introduction(skip_val: bool) -> void:
+	_build_shell()
+	if _skip_intro_check != null:
+		_skip_intro_check.button_pressed = skip_val
+
+
+func get_skip_introduction_check() -> CheckButton:
+	return _skip_intro_check
 
 
 func _build_creation_columns() -> void:
@@ -568,11 +609,17 @@ func confirm_all() -> bool:
 		elif not draft.can_ready():
 			return false
 
+	var skip_intro: bool = is_skip_introduction_checked()
 	var created: Array = []
-	for draft: CharacterProgression.CreationDraft in _drafts:
-		var profile: Variant = CharacterProgression.apply_draft_to_profile(draft)
+	for i: int in range(_drafts.size()):
+		var draft: CharacterProgression.CreationDraft = _drafts[i]
+		var profile: RefCounted = CharacterProgression.apply_draft_to_profile(draft)
 		if profile == null:
 			return false
+		if _single_slot_mode and i == 0 and _target_character_slot >= 0:
+			profile.set("character_slot", _target_character_slot)
+			profile.set("is_guest", false)
+			profile.set("guest_slot", -1)
 		created.append(profile)
 
 	var coop: Node = _get_autoload("CoopSession")
@@ -583,12 +630,20 @@ func confirm_all() -> bool:
 			for profile: Variant in created:
 				(players_arr as Array).append(profile)
 		coop.call("revive_all_players")
+		if not created.is_empty() and created[0] is RefCounted:
+			var p0_c: RefCounted = created[0] as RefCounted
+			if not bool(p0_c.get("is_guest")):
+				coop.set("last_played_slot", int(p0_c.get("character_slot")))
+				coop.set("has_created_first_character", true)
 
 	var event_bus: Node = _get_autoload("EventBus")
 	if event_bus != null:
-		for profile: Variant in created:
-			event_bus.emit_signal("character_creation_completed", int(profile.player_id), int(profile.character_slot))
+		for profile_val: Variant in created:
+			var p_ref: RefCounted = profile_val as RefCounted
+			if p_ref != null:
+				event_bus.emit_signal("character_creation_completed", int(p_ref.get("player_id")), int(p_ref.get("character_slot")))
 
+	creation_completed_with_options.emit(created, skip_intro)
 	creation_completed.emit(created)
 	close_ui()
 	return true
@@ -612,6 +667,8 @@ func open_stat_redistribution(player_id: int) -> bool:
 	_subtitle_label.text = "Main Zone Training: freely redistribute your %d Stat Points across all 15 Attributes." % _redist_total_points
 	for btn: Button in _count_buttons:
 		btn.visible = false
+	if _skip_intro_check != null:
+		_skip_intro_check.visible = false
 	_start_button.visible = false
 	_close_button.visible = true
 
@@ -745,6 +802,8 @@ func open_species_shop(player_id: int) -> bool:
 	_subtitle_label.text = "Main Zone Tailor (Free): change to any unlocked animal species without affecting stats, gear, or abilities."
 	for btn: Button in _count_buttons:
 		btn.visible = false
+	if _skip_intro_check != null:
+		_skip_intro_check.visible = false
 	_start_button.visible = false
 	_close_button.visible = true
 
@@ -764,7 +823,10 @@ func open_species_shop(player_id: int) -> bool:
 	flow.add_theme_constant_override("v_separation", 8)
 	vbox.add_child(flow)
 
-	for sp: Terms.SpeciesId in CharacterProgression.get_initial_species():
+	var available_species: Array[Terms.SpeciesId] = CharacterProgression.get_initial_species()
+	if coop != null and coop.has_method("get_unlocked_species_for_profile"):
+		available_species = coop.call("get_unlocked_species_for_profile", profile) as Array[Terms.SpeciesId]
+	for sp: Terms.SpeciesId in available_species:
 		var sp_btn: Button = _make_button(Terms.species_name(sp), func() -> void:
 			_shop_selected_species = sp
 			_refresh_species_shop_ui()

@@ -35,12 +35,18 @@ static func get_apply_cost(item: GearItem) -> int:
 	return BASE_APPLY_COST + int(item.rarity) * 5
 
 
-func get_catalog_entries() -> Array[Dictionary]:
+func get_catalog_entries(profile: RefCounted = null) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
-	var coop: Node = _autoload("CoopSession")
-	if coop == null:
-		return list
-	var catalog: Dictionary = coop.get("stitching_catalog") as Dictionary
+	var catalog: Dictionary = {}
+	if profile != null and bool(profile.get("is_guest")):
+		var raw_pcat: Variant = profile.get("personal_stitching_catalog")
+		if raw_pcat is Dictionary:
+			catalog = raw_pcat as Dictionary
+	else:
+		var coop: Node = _autoload("CoopSession")
+		if coop == null:
+			return list
+		catalog = coop.get("stitching_catalog") as Dictionary
 	for key: Variant in catalog.keys():
 		var val: Variant = catalog[key]
 		if val is Dictionary:
@@ -51,9 +57,14 @@ func get_catalog_entries() -> Array[Dictionary]:
 	return list
 
 
-func has_appearance(appearance_id: String) -> bool:
+func has_appearance(appearance_id: String, profile: RefCounted = null) -> bool:
+	if appearance_id.is_empty():
+		return false
+	if profile != null and bool(profile.get("is_guest")):
+		var raw_pcat: Variant = profile.get("personal_stitching_catalog")
+		return (raw_pcat is Dictionary) and (raw_pcat as Dictionary).has(appearance_id)
 	var coop: Node = _autoload("CoopSession")
-	if coop == null or appearance_id.is_empty():
+	if coop == null:
 		return false
 	return bool(coop.call("has_stitching_appearance", appearance_id))
 
@@ -101,7 +112,11 @@ func catalog_appearance(
 		"rarity": int(removed.rarity),
 		"is_cosmetic_only": removed.is_cosmetic_only,
 	}
-	coop.call("unlock_stitching_appearance", app_id, entry)
+	if bool(profile.get("is_guest")):
+		var pcat: Dictionary = profile.get("personal_stitching_catalog") as Dictionary
+		pcat[app_id] = entry.duplicate(true)
+	else:
+		coop.call("unlock_stitching_appearance", app_id, entry)
 	var pid: int = int(profile.get("player_id"))
 	appearance_cataloged.emit(pid, app_id, entry.duplicate(true))
 	var eb: Node = _autoload("EventBus")
@@ -129,10 +144,16 @@ func apply_appearance(
 	if zone_id != Terms.ZoneId.MAIN_ZONE:
 		return {"success": false, "reason": "not_in_main_zone"}
 
-	var coop: Node = _autoload("CoopSession")
-	if coop == null:
-		return {"success": false, "reason": "no_session"}
-	var catalog: Dictionary = coop.get("stitching_catalog") as Dictionary
+	var catalog: Dictionary = {}
+	if bool(profile.get("is_guest")):
+		var raw_pcat: Variant = profile.get("personal_stitching_catalog")
+		if raw_pcat is Dictionary:
+			catalog = raw_pcat as Dictionary
+	else:
+		var coop: Node = _autoload("CoopSession")
+		if coop == null:
+			return {"success": false, "reason": "no_session"}
+		catalog = coop.get("stitching_catalog") as Dictionary
 	if not catalog.has(appearance_id):
 		return {"success": false, "reason": "appearance_not_unlocked"}
 

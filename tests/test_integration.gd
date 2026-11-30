@@ -55,6 +55,12 @@ func _run_tests() -> void:
 	await physics_frame
 	await process_frame
 
+	# 0. Launches cleanly onto Title Screen (Continue, Characters, Join Online, Settings, Quit)
+	var title_ui: CanvasLayer = main_node.get("title_screen_ui") as CanvasLayer
+	_assert(title_ui != null and bool(title_ui.call("is_open")), "Game launches onto Title Screen")
+	main_node.call("enter_gameplay_for_test")
+	await physics_frame
+
 	var p0: CharacterBody3D = main_node.call("get_player_node", 0) as CharacterBody3D
 	var p1: CharacterBody3D = main_node.call("get_player_node", 1) as CharacterBody3D
 	var rig: Control = main_node.get("camera_rig") as Control

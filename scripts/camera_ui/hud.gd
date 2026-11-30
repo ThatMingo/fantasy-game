@@ -13,6 +13,8 @@ signal open_map_requested()
 signal open_services_requested()
 signal open_settings_requested()
 signal save_game_requested()
+signal open_party_requested()
+signal return_to_title_requested()
 
 const COLOR_CARD_BG: Color = Color(0.12, 0.11, 0.13, 0.86)
 const COLOR_CARD_BORDER: Color = Color(0.86, 0.72, 0.38, 0.86)
@@ -990,8 +992,10 @@ func _build_pause_overlay() -> void:
 		["Inventory & Gear", func() -> void: open_inventory_requested.emit()],
 		["Zone / World Map", func() -> void: open_map_requested.emit()],
 		["Main Zone Services", func() -> void: open_services_requested.emit()],
+		["Open party", func() -> void: open_party_requested.emit()],
 		["Settings", _on_open_settings_pressed],
 		["Save Game", func() -> void: save_game_requested.emit()],
+		["Return to Title", func() -> void: return_to_title_requested.emit()],
 	]
 	for spec: Array in menu_buttons:
 		var m_btn: Button = Button.new()

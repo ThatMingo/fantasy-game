@@ -13,6 +13,8 @@ class PlayerProfile extends RefCounted:
 	var local_slot: int = 0
 	var is_local: bool = true
 	var character_slot: int = 0
+	var is_guest: bool = false
+	var guest_slot: int = -1
 	var display_name: String = "Adventurer"
 	var species: Terms.SpeciesId = Terms.SpeciesId.FOX
 	var accent_color: Color = Color(0.95, 0.52, 0.24)
@@ -55,9 +57,25 @@ class PlayerProfile extends RefCounted:
 	var active_quests: Dictionary = {}
 	var guild_memberships: Array[int] = []
 	var attributes: Dictionary = {}
+	# Guest-only personal unlocks (Guests share nothing with Player account)
+	var personal_unlocked_species: Array[Terms.SpeciesId] = []
+	var personal_stitching_catalog: Dictionary = {}
 
 	func _init() -> void:
 		attributes = create_default_attributes()
+		personal_unlocked_species = create_starter_species_list()
+
+	static func create_starter_species_list() -> Array[Terms.SpeciesId]:
+		return [
+			Terms.SpeciesId.FOX,
+			Terms.SpeciesId.BEAR,
+			Terms.SpeciesId.CAT,
+			Terms.SpeciesId.RABBIT,
+			Terms.SpeciesId.BADGER,
+			Terms.SpeciesId.OWL,
+			Terms.SpeciesId.BOAR,
+			Terms.SpeciesId.STAG,
+		]
 
 	static func create_default_attributes() -> Dictionary:
 		var attrs: Dictionary = {}
@@ -89,12 +107,17 @@ class PlayerProfile extends RefCounted:
 		var subzone_ints: Array[int] = []
 		for sz: Terms.SubzoneId in discovered_subzones:
 			subzone_ints.append(int(sz))
+		var personal_sp_ints: Array[int] = []
+		for sp: Terms.SpeciesId in personal_unlocked_species:
+			personal_sp_ints.append(int(sp))
 		return {
 			"player_id": player_id,
 			"peer_id": peer_id,
 			"local_slot": local_slot,
 			"is_local": is_local,
 			"character_slot": character_slot,
+			"is_guest": is_guest,
+			"guest_slot": guest_slot,
 			"display_name": display_name,
 			"species": int(species),
 			"accent_color": accent_color.to_html(),
@@ -137,6 +160,8 @@ class PlayerProfile extends RefCounted:
 			"active_quests": active_quests.duplicate(true),
 			"guild_memberships": guild_memberships.duplicate(),
 			"attributes": attributes.duplicate(true),
+			"personal_unlocked_species": personal_sp_ints,
+			"personal_stitching_catalog": personal_stitching_catalog.duplicate(true),
 		}
 
 	static func from_dict(data: Dictionary) -> PlayerProfile:
@@ -146,6 +171,8 @@ class PlayerProfile extends RefCounted:
 		p.local_slot = int(data.get("local_slot", 0))
 		p.is_local = bool(data.get("is_local", true))
 		p.character_slot = clampi(int(data.get("character_slot", 0)), 0, MAX_CHARACTER_SLOTS - 1)
+		p.is_guest = bool(data.get("is_guest", false))
+		p.guest_slot = int(data.get("guest_slot", -1))
 		p.display_name = str(data.get("display_name", "Adventurer"))
 		p.species = int(data.get("species", int(Terms.SpeciesId.FOX))) as Terms.SpeciesId
 		p.accent_color = Color.from_string(str(data.get("accent_color", "f2853d")), Color.ORANGE)
@@ -249,6 +276,22 @@ class PlayerProfile extends RefCounted:
 		p.attributes = create_default_attributes()
 		for k: Variant in raw_attrs.keys():
 			p.attributes[str(k)] = raw_attrs[k]
+
+		p.personal_unlocked_species.clear()
+		var raw_psp: Variant = data.get("personal_unlocked_species", [])
+		if raw_psp is Array:
+			for psp_val: Variant in (raw_psp as Array):
+				var sp_id: Terms.SpeciesId = int(psp_val) as Terms.SpeciesId
+				if not (sp_id in p.personal_unlocked_species):
+					p.personal_unlocked_species.append(sp_id)
+		if p.personal_unlocked_species.is_empty():
+			p.personal_unlocked_species = create_starter_species_list()
+
+		var raw_pcat: Variant = data.get("personal_stitching_catalog", {})
+		if raw_pcat is Dictionary:
+			p.personal_stitching_catalog = (raw_pcat as Dictionary).duplicate(true)
+		else:
+			p.personal_stitching_catalog = {}
 		return p
 
 
@@ -256,10 +299,12 @@ var players: Array[PlayerProfile] = []
 var max_players: int = 4
 var host_peer_id: int = 1
 
-# Account-wide shared progression (shared across all 5 character slots)
+# Account-wide shared progression (shared across Player's 5 character slots; NOT Guests)
 var shared_bank: Array[Dictionary] = []
 var unlocked_species: Array[Terms.SpeciesId] = []
 var stitching_catalog: Dictionary = {}
+var last_played_slot: int = -1
+var has_created_first_character: bool = false
 
 
 func _ready() -> void:
@@ -396,10 +441,46 @@ func join_party(profile: PlayerProfile, party_zone: Terms.ZoneId = Terms.ZoneId.
 	return true
 
 
+func set_single_player_session(profile: PlayerProfile) -> void:
+	if profile == null:
+		return
+	players.clear()
+	_ensure_starter_species()
+	profile.player_id = 0
+	profile.peer_id = host_peer_id
+	profile.local_slot = 0
+	profile.is_local = true
+	if profile.hp <= 0.0 or profile.is_downed:
+		profile.is_downed = false
+		profile.hp = profile.get_effective_max_hp()
+		profile.stamina = profile.get_effective_max_stamina()
+		profile.mana = profile.get_effective_max_mana()
+	players.append(profile)
+	if not profile.is_guest:
+		last_played_slot = profile.character_slot
+		has_created_first_character = true
+
+
+func get_next_available_player_id() -> int:
+	for candidate: int in range(max_players + 4):
+		if get_player(candidate) == null:
+			return candidate
+	return players.size()
+
+
+func reindex_local_slots() -> void:
+	var slot_idx: int = 0
+	for p: PlayerProfile in players:
+		if p.is_local:
+			p.local_slot = slot_idx
+			slot_idx += 1
+
+
 func leave_party(player_id: int) -> bool:
 	for i: int in range(players.size()):
 		if players[i].player_id == player_id:
 			players.remove_at(i)
+			reindex_local_slots()
 			return true
 	return false
 
@@ -557,6 +638,31 @@ func has_stitching_appearance(appearance_id: String) -> bool:
 	return stitching_catalog.has(appearance_id)
 
 
+func unlock_stitching_appearance_for_profile(profile: PlayerProfile, appearance_id: String, entry_data: Dictionary = {}) -> void:
+	if appearance_id.is_empty():
+		return
+	var entry: Dictionary = entry_data.duplicate(true)
+	entry["id"] = appearance_id
+	if profile != null and profile.is_guest:
+		profile.personal_stitching_catalog[appearance_id] = entry
+		return
+	unlock_stitching_appearance(appearance_id, entry)
+
+
+func has_stitching_appearance_for_profile(profile: PlayerProfile, appearance_id: String) -> bool:
+	if appearance_id.is_empty():
+		return false
+	if profile != null and profile.is_guest:
+		return profile.personal_stitching_catalog.has(appearance_id)
+	return has_stitching_appearance(appearance_id)
+
+
+func get_stitching_catalog_for_profile(profile: PlayerProfile) -> Dictionary:
+	if profile != null and profile.is_guest:
+		return profile.personal_stitching_catalog
+	return stitching_catalog
+
+
 func unlock_species(species_id: Terms.SpeciesId) -> void:
 	if not (species_id in unlocked_species):
 		unlocked_species.append(species_id)
@@ -564,6 +670,29 @@ func unlock_species(species_id: Terms.SpeciesId) -> void:
 
 func is_species_unlocked(species_id: Terms.SpeciesId) -> bool:
 	return species_id in unlocked_species
+
+
+func unlock_species_for_profile(profile: PlayerProfile, species_id: Terms.SpeciesId) -> void:
+	if profile != null and profile.is_guest:
+		if not (species_id in profile.personal_unlocked_species):
+			profile.personal_unlocked_species.append(species_id)
+		return
+	unlock_species(species_id)
+
+
+func is_species_unlocked_for_profile(profile: PlayerProfile, species_id: Terms.SpeciesId) -> bool:
+	if profile != null and profile.is_guest:
+		return species_id in profile.personal_unlocked_species
+	return is_species_unlocked(species_id)
+
+
+func get_unlocked_species_for_profile(profile: PlayerProfile) -> Array[Terms.SpeciesId]:
+	if profile != null and profile.is_guest:
+		if profile.personal_unlocked_species.is_empty():
+			profile.personal_unlocked_species = PlayerProfile.create_starter_species_list()
+		return profile.personal_unlocked_species.duplicate()
+	_ensure_starter_species()
+	return unlocked_species.duplicate()
 
 
 func account_to_dict() -> Dictionary:
@@ -574,6 +703,8 @@ func account_to_dict() -> Dictionary:
 		"shared_bank": shared_bank.duplicate(true),
 		"unlocked_species": species_ints,
 		"stitching_catalog": stitching_catalog.duplicate(true),
+		"last_played_slot": last_played_slot,
+		"has_created_first_character": has_created_first_character,
 	}
 
 
@@ -591,3 +722,5 @@ func account_from_dict(data: Dictionary) -> void:
 
 	var raw_catalog: Dictionary = data.get("stitching_catalog", {}) as Dictionary
 	stitching_catalog = raw_catalog.duplicate(true)
+	last_played_slot = int(data.get("last_played_slot", -1))
+	has_created_first_character = bool(data.get("has_created_first_character", false))

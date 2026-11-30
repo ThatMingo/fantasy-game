@@ -560,7 +560,7 @@ static func can_change_species(profile: RefCounted, new_species: Terms.SpeciesId
 	var coop: Node = _get_autoload("CoopSession")
 	if coop == null:
 		return false
-	return bool(coop.call("is_species_unlocked", new_species))
+	return bool(coop.call("is_species_unlocked_for_profile", profile, new_species))
 
 
 static func change_species(profile: RefCounted, new_species: Terms.SpeciesId) -> bool:
