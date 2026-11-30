@@ -42,6 +42,7 @@ const LEASH_RANGE: float = 20.0
 @export var is_story_boss: bool = false
 @export var is_reinforcement: bool = false
 @export var zone_id: Terms.ZoneId = Terms.ZoneId.SUNLIT_MEADOW
+var leash_bounds: AABB = AABB()
 
 var actor_id: int = 1000
 var team: Terms.Team = Terms.Team.ENEMIES
@@ -272,15 +273,19 @@ func step_ai(delta: float) -> void:
 		ai_state = AIState.IDLE
 
 	_target_player = _find_nearest_living_player()
+	var outside_leash_bounds: bool = leash_bounds.size.length_squared() > 0.01 and not leash_bounds.has_point(global_position)
 
 	match ai_state:
 		AIState.IDLE:
-			velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 10.0, 0.0, 1.0))
-			velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 10.0, 0.0, 1.0))
-			if _target_player != null:
-				ai_state = AIState.CHASE
+			if outside_leash_bounds:
+				_return_toward_spawn(delta)
+			else:
+				velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+				velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+				if _target_player != null:
+					ai_state = AIState.CHASE
 		AIState.CHASE:
-			if _target_player == null or global_position.distance_to(_spawn_origin) > LEASH_RANGE:
+			if _target_player == null or outside_leash_bounds or global_position.distance_to(_spawn_origin) > LEASH_RANGE:
 				_return_toward_spawn(delta)
 			else:
 				_chase_and_decide(delta)
@@ -548,6 +553,10 @@ func _find_nearest_living_player() -> Node3D:
 		if node.has_method("is_downed") and bool(node.call("is_downed")):
 			continue
 		var p3d: Node3D = node as Node3D
+		if leash_bounds.size.length_squared() > 0.01 and not leash_bounds.has_point(p3d.global_position):
+			continue
+		if zone_id == Terms.ZoneId.SUNLIT_MEADOW and p3d.global_position.z < 19.5:
+			continue
 		var dist: float = global_position.distance_to(p3d.global_position)
 		if dist <= best_dist:
 			best_dist = dist

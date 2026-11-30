@@ -560,8 +560,10 @@ func _spawn_enemies(spawn_list: Array[Dictionary], zone_id: Terms.ZoneId = Terms
 		enemy.is_objective_target = is_obj
 		enemy.is_story_boss = is_story_boss
 		enemy.position = spec.get("position", Vector3.ZERO) as Vector3
+		enemy.zone_id = zone_id
 		if is_practice:
 			enemy.set_meta("is_practice_enemy", true)
+			enemy.leash_bounds = _main_data.get("training_grounds_bounds", AABB()) as AABB
 		enemies_container.add_child(enemy)
 		enemy.configure(e_type, e_id, is_obj, is_elite)
 
