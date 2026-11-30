@@ -513,8 +513,19 @@ func pickup_dropped_item(
 
 
 # ---------------------------------------------------------------------------
-# Shared Bank (Main Zone Only, 10 Shared Slots)
+# Shared Bank (Main Zone Only, 10 Shared Slots, Player characters only — NO Guests)
 # ---------------------------------------------------------------------------
+
+func can_use_bank(
+	profile: RefCounted,
+	current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
+) -> bool:
+	if profile == null:
+		return false
+	if bool(profile.get("is_guest")):
+		return false
+	return current_zone == Terms.ZoneId.MAIN_ZONE
+
 
 func deposit_to_bank(
 	profile: RefCounted,
@@ -523,7 +534,7 @@ func deposit_to_bank(
 ) -> bool:
 	if profile == null or item_uid.is_empty():
 		return false
-	if current_zone != Terms.ZoneId.MAIN_ZONE:
+	if not can_use_bank(profile, current_zone):
 		return false
 	var coop: Node = _autoload("CoopSession")
 	if coop == null:
@@ -547,9 +558,7 @@ func withdraw_from_bank(
 	bank_slot_index: int,
 	current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
 ) -> bool:
-	if profile == null:
-		return false
-	if current_zone != Terms.ZoneId.MAIN_ZONE:
+	if not can_use_bank(profile, current_zone):
 		return false
 	var coop: Node = _autoload("CoopSession")
 	if coop == null:

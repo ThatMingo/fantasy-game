@@ -981,7 +981,7 @@ func _on_npc_interacted(npc_node: Node3D, player: PlayerCharacter) -> void:
 
 	if "banker" in lower_role:
 		if inventory_shop_ui != null:
-			inventory_shop_ui.open_ui(prof, 3, "main_zone_merchant", cur_zone)
+			inventory_shop_ui.open_bank(prof, cur_zone)
 	elif "species" in lower_role or "stylist" in lower_role:
 		if character_creation_ui != null:
 			character_creation_ui.open_species_shop(pid)
@@ -1003,7 +1003,7 @@ func _on_npc_interacted(npc_node: Node3D, player: PlayerCharacter) -> void:
 	elif "merchant" in lower_role or "vendor" in lower_role or "grocer" in lower_role:
 		var merch_type: String = "caravan_merchant" if "caravan" in lower_role else "main_zone_merchant"
 		if inventory_shop_ui != null:
-			inventory_shop_ui.open_ui(prof, 2, merch_type, cur_zone)
+			inventory_shop_ui.open_merchant(prof, merch_type, cur_zone)
 	elif has_full_dialogue and dialogue_ui != null:
 		dialogue_ui.open_dialogue(npc.display_name, npc.dialogue_lines, raw_role)
 
@@ -1018,7 +1018,7 @@ func _on_interactable_interacted(interactable: Node3D, player: PlayerCharacter) 
 	match itype:
 		"bank_chest":
 			if inventory_shop_ui != null:
-				inventory_shop_ui.open_ui(prof, 3, "main_zone_merchant", cur_zone)
+				inventory_shop_ui.open_bank(prof, cur_zone)
 		"species_mirror":
 			if character_creation_ui != null:
 				character_creation_ui.open_species_shop(pid)
@@ -1039,7 +1039,7 @@ func _on_interactable_interacted(interactable: Node3D, player: PlayerCharacter) 
 				life_systems_ui.open_ui(prof, 2, cur_zone)
 		"merchant_counter":
 			if inventory_shop_ui != null:
-				inventory_shop_ui.open_ui(prof, 2, "main_zone_merchant", cur_zone)
+				inventory_shop_ui.open_merchant(prof, "main_zone_merchant", cur_zone)
 		"guild_board":
 			if life_systems_ui != null:
 				var g_spec: Dictionary = interactable.get_meta("spec", {}) as Dictionary
@@ -1295,7 +1295,7 @@ func _on_hud_open_inventory() -> void:
 	if inventory_shop_ui != null:
 		var p0: CoopSession.PlayerProfile = CoopSession.get_player(0)
 		var cur_zone: Terms.ZoneId = p0.current_zone if p0 != null else Terms.ZoneId.MAIN_ZONE
-		inventory_shop_ui.open_ui(p0, 0, "main_zone_merchant", cur_zone)
+		inventory_shop_ui.open_inventory(p0, InventoryShopUI.TabIndex.EQUIPMENT, cur_zone)
 
 
 func _on_hud_open_map() -> void:
@@ -1611,7 +1611,7 @@ func _on_input_open_inventory(player_id: int) -> void:
 	if inventory_shop_ui != null:
 		var prof: CoopSession.PlayerProfile = CoopSession.get_player(player_id)
 		var cur_zone: Terms.ZoneId = prof.current_zone if prof != null else Terms.ZoneId.MAIN_ZONE
-		inventory_shop_ui.open_ui(prof, 0, "main_zone_merchant", cur_zone)
+		inventory_shop_ui.open_inventory(prof, InventoryShopUI.TabIndex.EQUIPMENT, cur_zone)
 
 
 func _on_input_open_character(player_id: int) -> void:

@@ -466,7 +466,7 @@ func _run_tests() -> void:
 			tested_dlg = true
 		elif not tested_merch and ("merchant" in r_lower or "vendor" in r_lower):
 			npc_node.call("interact", p0)
-			_assert(bool(inv_ui.call("is_open")) and int(inv_ui.call("get_current_tab")) == 2, "Merchant NPC opens InventoryShopUI Merchant tab")
+			_assert(bool(inv_ui.call("is_open")) and int(inv_ui.call("get_screen_mode")) == 1 and int(inv_ui.call("get_visible_tab_count")) == 0, "Merchant NPC opens dedicated Merchant trade screen")
 			inv_ui.call("close_ui")
 			tested_merch = true
 		elif not tested_smith and "blacksmith" in r_lower:

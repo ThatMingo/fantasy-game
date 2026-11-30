@@ -492,14 +492,36 @@ func _test_inventory_shop_ui_headless() -> void:
 	inv.add_item(prof, GearItem.create_cosmetic("crimson_scarf"))
 	inv.add_material(prof, "iron_ingot", 6)
 
-	ui.open_ui(prof, InventoryShopUI.TabIndex.EQUIPMENT_BAG, "main_zone_merchant", Terms.ZoneId.MAIN_ZONE)
-	_assert(ui.is_open(), "InventoryShopUI opens cleanly")
+	# Inventory mode has ONLY 3 tabs: Equipment (0), Bag (1), Materials (2) — no Merchant/Bank tabs!
+	ui.open_inventory(prof, InventoryShopUI.TabIndex.EQUIPMENT, Terms.ZoneId.MAIN_ZONE)
+	_assert(ui.is_open() and ui.get_screen_mode() == InventoryShopUI.ScreenMode.INVENTORY, "InventoryShopUI opens in INVENTORY mode")
+	_assert(ui.get_visible_tab_count() == 3, "Inventory screen has strictly 3 tabs (Equipment, Bag, Materials)")
 	await process_frame
 
-	for tab_idx: int in range(4):
+	for tab_idx: int in range(3):
 		ui.select_tab(tab_idx)
-		_assert(ui.get_current_tab() == tab_idx, "InventoryShopUI switches to tab %d" % tab_idx)
+		_assert(ui.get_current_tab() == tab_idx, "Inventory switches to tab %d" % tab_idx)
 		await process_frame
+
+	# Dedicated Merchant trade mode (opened only via merchant NPC)
+	ui.open_merchant(prof, "caravan_merchant", Terms.ZoneId.SUNLIT_MEADOW)
+	_assert(ui.get_screen_mode() == InventoryShopUI.ScreenMode.MERCHANT and ui.get_visible_tab_count() == 0, "Merchant trade opens as dedicated screen without Inventory/Bank tabs")
+	await process_frame
+
+	# Dedicated Bank mode (opened only at Main Zone Bank; Guests blocked)
+	ui.open_bank(prof, Terms.ZoneId.MAIN_ZONE)
+	_assert(ui.get_screen_mode() == InventoryShopUI.ScreenMode.BANK and ui.get_visible_tab_count() == 0, "Bank opens as dedicated screen without Inventory/Merchant tabs")
+	await process_frame
+
+	var guest_prof: RefCounted = _new_profile()
+	guest_prof.set("is_guest", true)
+	guest_prof.set("guest_slot", 0)
+	var guest_gear: GearItem = GearItem.create_weapon_gear("oak_sword", int(Terms.GearRarity.COMMON))
+	inv.add_item(guest_prof, guest_gear)
+	_assert(not inv.can_use_bank(guest_prof, Terms.ZoneId.MAIN_ZONE), "Guest characters cannot use the shared Bank")
+	_assert(not inv.deposit_to_bank(guest_prof, guest_gear.uid, Terms.ZoneId.MAIN_ZONE), "Guest deposit to Bank rejected")
+	ui.open_bank(guest_prof, Terms.ZoneId.MAIN_ZONE)
+	await process_frame
 
 	ui.close_ui()
 	_assert(not ui.is_open(), "InventoryShopUI closes cleanly")

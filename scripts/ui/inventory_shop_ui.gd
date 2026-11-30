@@ -1,16 +1,25 @@
 class_name InventoryShopUI
 extends CanvasLayer
-## Modern medieval-fantasy UI for Equipment & Regular Inventory, Materials
-## Inventory, Merchant (Buy / Sell / Upgrade / Potion Refill), and 10-slot Bank.
+## Separated UI screens matching design/gameplay-spec.md:
+## - INVENTORY mode: ONLY Equipment, Bag (Regular Inventory), and Materials (3 tabs).
+## - MERCHANT mode: dedicated Merchant trade screen (Buy / Sell / Upgrade / Potion Refill),
+##   opened ONLY via talking to a Merchant NPC or merchant counter.
+## - BANK mode: dedicated 10-slot Shared Bank screen, opened ONLY at the Bank in the
+##   Main Zone (blocked for Guest characters).
 
 signal ui_closed
 signal item_action_performed(action: String, details: Dictionary)
 
+enum ScreenMode {
+	INVENTORY = 0,
+	MERCHANT = 1,
+	BANK = 2,
+}
+
 enum TabIndex {
-	EQUIPMENT_BAG = 0,
-	MATERIALS = 1,
-	MERCHANT = 2,
-	BANK = 3,
+	EQUIPMENT = 0,
+	BAG = 1,
+	MATERIALS = 2,
 }
 
 const COLOR_BACKDROP: Color = Color(0.05, 0.04, 0.03, 0.72)
@@ -27,7 +36,8 @@ var inventory_manager: InventoryManager = InventoryManager.new()
 var merchant_system: MerchantSystem = MerchantSystem.new()
 
 var _active_profile: RefCounted = null
-var _current_tab: int = TabIndex.EQUIPMENT_BAG
+var _screen_mode: ScreenMode = ScreenMode.INVENTORY
+var _current_tab: int = TabIndex.EQUIPMENT
 var _current_merchant_type: String = "main_zone_merchant"
 var _current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
 var _is_open: bool = false
@@ -42,6 +52,7 @@ var _main_panel: PanelContainer
 var _title_label: Label
 var _gold_label: Label
 var _status_label: Label
+var _tab_bar: HBoxContainer
 var _tab_buttons: Array[Button] = []
 var _content_box: VBoxContainer
 var _scroll: ScrollContainer
@@ -69,14 +80,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		close_ui()
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("ui_tab_prev"):
-		var prev_idx: int = (_current_tab - 1 + 4) % 4 if ControllerUIHelper.should_wrap_focus() else maxi(0, _current_tab - 1)
-		select_tab(prev_idx)
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_tab_next"):
-		var next_idx: int = (_current_tab + 1) % 4 if ControllerUIHelper.should_wrap_focus() else mini(3, _current_tab + 1)
-		select_tab(next_idx)
-		get_viewport().set_input_as_handled()
+	if _screen_mode == ScreenMode.INVENTORY:
+		var tab_count: int = 3
+		if event.is_action_pressed("ui_tab_prev"):
+			var prev_idx: int = (_current_tab - 1 + tab_count) % tab_count if ControllerUIHelper.should_wrap_focus() else maxi(0, _current_tab - 1)
+			select_tab(prev_idx)
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("ui_tab_next"):
+			var next_idx: int = (_current_tab + 1) % tab_count if ControllerUIHelper.should_wrap_focus() else mini(tab_count - 1, _current_tab + 1)
+			select_tab(next_idx)
+			get_viewport().set_input_as_handled()
 
 
 func _get_coop() -> Node:
@@ -122,25 +135,37 @@ func is_open() -> bool:
 	return _is_open
 
 
+func get_screen_mode() -> ScreenMode:
+	return _screen_mode
+
+
 func get_current_tab() -> int:
 	return _current_tab
 
 
-func open_ui(
+func get_visible_tab_count() -> int:
+	return 3 if _screen_mode == ScreenMode.INVENTORY else 0
+
+
+func _resolve_profile(profile: RefCounted) -> RefCounted:
+	if profile != null:
+		return profile
+	var coop: Node = _get_coop()
+	if coop != null:
+		var all_players: Array = coop.call("get_all_players") as Array
+		if not all_players.is_empty():
+			return all_players[0] as RefCounted
+	return null
+
+
+func open_inventory(
 	profile: RefCounted = null,
-	initial_tab: int = TabIndex.EQUIPMENT_BAG,
-	merchant_type: String = "main_zone_merchant",
+	initial_tab: int = TabIndex.EQUIPMENT,
 	current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
 ) -> void:
-	_active_profile = profile
-	if _active_profile == null:
-		var coop: Node = _get_coop()
-		if coop != null:
-			var all_players: Array = coop.call("get_all_players") as Array
-			if not all_players.is_empty():
-				_active_profile = all_players[0] as RefCounted
-	_current_tab = clampi(initial_tab, TabIndex.EQUIPMENT_BAG, TabIndex.BANK)
-	_current_merchant_type = merchant_type
+	_active_profile = _resolve_profile(profile)
+	_screen_mode = ScreenMode.INVENTORY
+	_current_tab = clampi(initial_tab, TabIndex.EQUIPMENT, TabIndex.MATERIALS)
 	_current_zone = current_zone
 	_status_message = ""
 	_preserve_focus_on_refresh = false
@@ -152,6 +177,52 @@ func open_ui(
 		ControllerUIHelper.animate_modal_open(_main_panel)
 
 
+func open_merchant(
+	profile: RefCounted = null,
+	merchant_type: String = "main_zone_merchant",
+	current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
+) -> void:
+	_active_profile = _resolve_profile(profile)
+	_screen_mode = ScreenMode.MERCHANT
+	_current_merchant_type = merchant_type if not merchant_type.is_empty() else "main_zone_merchant"
+	_current_zone = current_zone
+	_status_message = ""
+	_preserve_focus_on_refresh = false
+	_last_focus_idx = 0
+	_is_open = true
+	visible = true
+	if is_node_ready():
+		refresh_ui()
+		ControllerUIHelper.animate_modal_open(_main_panel)
+
+
+func open_bank(
+	profile: RefCounted = null,
+	current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
+) -> void:
+	_active_profile = _resolve_profile(profile)
+	_screen_mode = ScreenMode.BANK
+	_current_zone = current_zone
+	_status_message = ""
+	_preserve_focus_on_refresh = false
+	_last_focus_idx = 0
+	_is_open = true
+	visible = true
+	if is_node_ready():
+		refresh_ui()
+		ControllerUIHelper.animate_modal_open(_main_panel)
+
+
+func open_ui(
+	profile: RefCounted = null,
+	initial_tab: int = TabIndex.EQUIPMENT,
+	_merchant_type: String = "main_zone_merchant",
+	current_zone: Terms.ZoneId = Terms.ZoneId.MAIN_ZONE
+) -> void:
+	# Inventory screen strictly opens Inventory mode (Equipment / Bag / Materials only).
+	open_inventory(profile, clampi(initial_tab, TabIndex.EQUIPMENT, TabIndex.MATERIALS), current_zone)
+
+
 func close_ui() -> void:
 	_is_open = false
 	visible = false
@@ -159,7 +230,9 @@ func close_ui() -> void:
 
 
 func select_tab(tab_idx: int) -> void:
-	_current_tab = clampi(tab_idx, TabIndex.EQUIPMENT_BAG, TabIndex.BANK)
+	if _screen_mode != ScreenMode.INVENTORY:
+		return
+	_current_tab = clampi(tab_idx, TabIndex.EQUIPMENT, TabIndex.MATERIALS)
 	_status_message = ""
 	_preserve_focus_on_refresh = false
 	_last_focus_idx = 0
@@ -197,7 +270,7 @@ func _build_shell() -> void:
 	outer_vbox.add_child(header)
 
 	_title_label = Label.new()
-	_title_label.text = "Adventurer's Pack & Market"
+	_title_label.text = "Inventory"
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_label.add_theme_font_size_override("font_size", 20)
 	_title_label.add_theme_color_override("font_color", COLOR_CREAM)
@@ -214,24 +287,26 @@ func _build_shell() -> void:
 	_close_btn.pressed.connect(close_ui)
 	header.add_child(_close_btn)
 
-	# Tab strip
-	var tab_bar: HBoxContainer = HBoxContainer.new()
-	tab_bar.add_theme_constant_override("separation", 8)
-	outer_vbox.add_child(tab_bar)
+	# Tab strip — ONLY 3 Inventory tabs (Equipment, Bag, Materials); hidden in Merchant/Bank modes
+	_tab_bar = HBoxContainer.new()
+	_tab_bar.name = "InventoryTabBar"
+	_tab_bar.add_theme_constant_override("separation", 8)
+	outer_vbox.add_child(_tab_bar)
 
 	var tab_names: Array[String] = [
-		"Equipment & Bag",
+		"Equipment",
+		"Bag",
 		"Materials",
-		"Merchant",
-		"Bank (10 Slots)",
 	]
 	_tab_buttons.clear()
 	for i: int in range(tab_names.size()):
 		var btn: Button = Button.new()
+		btn.name = "Tab_%s" % tab_names[i]
 		btn.text = tab_names[i]
 		btn.toggle_mode = true
-		btn.pressed.connect(func() -> void: select_tab(i))
-		tab_bar.add_child(btn)
+		var captured_i: int = i
+		btn.pressed.connect(func() -> void: select_tab(captured_i))
+		_tab_bar.add_child(btn)
 		_tab_buttons.append(btn)
 
 	# Scrollable body
@@ -273,11 +348,30 @@ func _clear_content() -> void:
 func refresh_ui() -> void:
 	if not is_node_ready():
 		return
+
+	var is_inv: bool = (_screen_mode == ScreenMode.INVENTORY)
+	if _tab_bar != null:
+		_tab_bar.visible = is_inv
 	for i: int in range(_tab_buttons.size()):
-		_tab_buttons[i].button_pressed = (i == _current_tab)
+		_tab_buttons[i].button_pressed = is_inv and (i == _current_tab)
+
+	if _prompt_bar != null:
+		if is_inv:
+			ControllerUIHelper.update_prompt_bar(_prompt_bar, [
+				{"action": "ui_nav", "label": "Navigate"},
+				{"action": "ui_accept", "label": "Select"},
+				{"action": "ui_tabs", "label": "Switch Tab"},
+				{"action": "ui_cancel", "label": "Close"},
+			])
+		else:
+			ControllerUIHelper.update_prompt_bar(_prompt_bar, [
+				{"action": "ui_nav", "label": "Navigate"},
+				{"action": "ui_accept", "label": "Select"},
+				{"action": "ui_cancel", "label": "Close"},
+			])
 
 	if _active_profile == null:
-		_title_label.text = "Adventurer's Pack & Market"
+		_title_label.text = "Inventory"
 		_gold_label.text = "Gold: 0g"
 		_clear_content()
 		var empty_lbl: Label = Label.new()
@@ -286,7 +380,16 @@ func refresh_ui() -> void:
 		_content_box.add_child(empty_lbl)
 		return
 
-	_title_label.text = "%s — %s" % [str(_active_profile.get("display_name")), Terms.zone_name(_current_zone)]
+	var p_name: String = str(_active_profile.get("display_name"))
+	match _screen_mode:
+		ScreenMode.INVENTORY:
+			_title_label.text = "Inventory — %s" % p_name
+		ScreenMode.MERCHANT:
+			var m_stock: Dictionary = merchant_system.get_merchant_stock(_current_merchant_type)
+			_title_label.text = "%s — %s" % [str(m_stock.get("title", "Merchant")), p_name]
+		ScreenMode.BANK:
+			_title_label.text = "Shared Bank — %s" % p_name
+
 	_gold_label.text = "Gold: %dg | Tokens: %d | Potions: %d/%d" % [
 		int(_active_profile.get("gold")),
 		int(_active_profile.get("reroll_tokens")),
@@ -296,15 +399,19 @@ func refresh_ui() -> void:
 	_status_label.text = _status_message
 
 	_clear_content()
-	match _current_tab:
-		TabIndex.EQUIPMENT_BAG:
-			_build_equipment_and_bag_tab()
-		TabIndex.MATERIALS:
-			_build_materials_tab()
-		TabIndex.MERCHANT:
-			_build_merchant_tab()
-		TabIndex.BANK:
-			_build_bank_tab()
+	match _screen_mode:
+		ScreenMode.INVENTORY:
+			match _current_tab:
+				TabIndex.EQUIPMENT:
+					_build_equipment_tab()
+				TabIndex.BAG:
+					_build_bag_tab()
+				TabIndex.MATERIALS:
+					_build_materials_tab()
+		ScreenMode.MERCHANT:
+			_build_merchant_screen()
+		ScreenMode.BANK:
+			_build_bank_screen()
 	_apply_controller_focus()
 
 
@@ -312,23 +419,25 @@ func _apply_controller_focus() -> void:
 	if not _is_open or not is_inside_tree():
 		return
 	ControllerUIHelper.apply_focus_visuals_recursive(_main_panel)
-	var tab_controls: Array[Control] = []
-	for tb: Button in _tab_buttons:
-		tab_controls.append(tb)
-	ControllerUIHelper.wire_focus_chain(tab_controls, ControllerUIHelper.should_wrap_focus(), false)
+	if _screen_mode == ScreenMode.INVENTORY:
+		var tab_controls: Array[Control] = []
+		for tb: Button in _tab_buttons:
+			tab_controls.append(tb)
+		ControllerUIHelper.wire_focus_chain(tab_controls, ControllerUIHelper.should_wrap_focus(), false)
 	var focusables: Array[Control] = ControllerUIHelper.find_focusables(_content_box)
 	if not focusables.is_empty():
 		var target_idx: int = clampi(_last_focus_idx, 0, focusables.size() - 1) if _preserve_focus_on_refresh else 0
 		_preserve_focus_on_refresh = false
-		var target: Control = focusables[target_idx]
-		ControllerUIHelper.safe_grab_focus(target)
+		ControllerUIHelper.safe_grab_focus(focusables[target_idx])
 		return
 	_preserve_focus_on_refresh = false
-	if _current_tab < _tab_buttons.size():
+	if _screen_mode == ScreenMode.INVENTORY and _current_tab < _tab_buttons.size():
 		ControllerUIHelper.safe_grab_focus(_tab_buttons[_current_tab])
+	elif _close_btn != null:
+		ControllerUIHelper.safe_grab_focus(_close_btn)
 
 
-func _build_equipment_and_bag_tab() -> void:
+func _build_equipment_tab() -> void:
 	_add_section_header("Equipped Gear")
 	var equipped: Dictionary = inventory_manager.get_all_equipped_items(_active_profile)
 	for slot_val: int in range(int(Terms.EquipmentSlot.WEAPON), int(Terms.EquipmentSlot.ACCESSORY) + 1):
@@ -347,7 +456,7 @@ func _build_equipment_and_bag_tab() -> void:
 			unequip_btn.text = "Unequip"
 			unequip_btn.pressed.connect(func() -> void:
 				var ok: bool = inventory_manager.unequip_slot(_active_profile, slot_enum)
-				_status_message = "Unequipped %s." % item.display_name if ok else "Regular Inventory is full!"
+				_status_message = "Unequipped %s." % item.display_name if ok else "Bag is full!"
 				item_action_performed.emit("unequip", {"slot": int(slot_enum), "success": ok})
 				_refresh_preserving_focus()
 			)
@@ -371,48 +480,50 @@ func _build_equipment_and_bag_tab() -> void:
 	]
 	_content_box.add_child(summary_lbl)
 
+
+func _build_bag_tab() -> void:
 	var used: int = inventory_manager.get_used_slots(_active_profile)
 	var cap: int = inventory_manager.get_capacity(_active_profile)
-	_add_section_header("Regular Inventory (%d / %d Slots)" % [used, cap])
+	_add_section_header("Bag — Regular Inventory (%d / %d Slots)" % [used, cap])
 	var items: Array[GearItem] = inventory_manager.get_inventory_items(_active_profile)
 	if items.is_empty():
 		var none_lbl: Label = Label.new()
-		none_lbl.text = "Your Regular Inventory is empty."
+		none_lbl.text = "Your Bag is empty."
 		none_lbl.add_theme_color_override("font_color", COLOR_MUTED)
 		_content_box.add_child(none_lbl)
-	else:
-		for item: GearItem in items:
-			var row: HBoxContainer = _add_gear_row(item)
-			var equip_btn: Button = Button.new()
-			equip_btn.text = "Equip"
-			equip_btn.pressed.connect(func() -> void:
-				var ok: bool = inventory_manager.equip_item(_active_profile, item.uid)
-				_status_message = "Equipped %s." % item.display_name if ok else "Unable to equip item."
-				item_action_performed.emit("equip", {"uid": item.uid, "success": ok})
-				_refresh_preserving_focus()
-			)
-			row.add_child(equip_btn)
+		return
+	for item: GearItem in items:
+		var row: HBoxContainer = _add_gear_row(item)
+		var equip_btn: Button = Button.new()
+		equip_btn.text = "Equip"
+		equip_btn.pressed.connect(func() -> void:
+			var ok: bool = inventory_manager.equip_item(_active_profile, item.uid)
+			_status_message = "Equipped %s." % item.display_name if ok else "Unable to equip item."
+			item_action_performed.emit("equip", {"uid": item.uid, "success": ok})
+			_refresh_preserving_focus()
+		)
+		row.add_child(equip_btn)
 
-			var scrap_btn: Button = Button.new()
-			scrap_btn.text = "Scrap"
-			scrap_btn.pressed.connect(func() -> void:
-				var mats: Dictionary = inventory_manager.scrap_item(_active_profile, item.uid)
-				_status_message = "Scrapped %s -> %s" % [item.display_name, str(mats)]
-				item_action_performed.emit("scrap", {"uid": item.uid, "materials": mats})
-				_refresh_preserving_focus()
-			)
-			row.add_child(scrap_btn)
+		var scrap_btn: Button = Button.new()
+		scrap_btn.text = "Scrap"
+		scrap_btn.pressed.connect(func() -> void:
+			var mats: Dictionary = inventory_manager.scrap_item(_active_profile, item.uid)
+			_status_message = "Scrapped %s -> %s" % [item.display_name, str(mats)]
+			item_action_performed.emit("scrap", {"uid": item.uid, "materials": mats})
+			_refresh_preserving_focus()
+		)
+		row.add_child(scrap_btn)
 
-			var drop_btn: Button = Button.new()
-			drop_btn.text = "Drop Item"
-			drop_btn.pressed.connect(func() -> void:
-				var drop_pos: Vector3 = _resolve_drop_position()
-				var dropped: Dictionary = inventory_manager.drop_item_from_inventory(_active_profile, item.uid, drop_pos)
-				_status_message = "Dropped %s on the ground for teammates." % item.display_name if not dropped.is_empty() else "Could not drop item."
-				item_action_performed.emit("drop", dropped)
-				_refresh_preserving_focus()
-			)
-			row.add_child(drop_btn)
+		var drop_btn: Button = Button.new()
+		drop_btn.text = "Drop Item"
+		drop_btn.pressed.connect(func() -> void:
+			var drop_pos: Vector3 = _resolve_drop_position()
+			var dropped: Dictionary = inventory_manager.drop_item_from_inventory(_active_profile, item.uid, drop_pos)
+			_status_message = "Dropped %s on the ground for teammates." % item.display_name if not dropped.is_empty() else "Could not drop item."
+			item_action_performed.emit("drop", dropped)
+			_refresh_preserving_focus()
+		)
+		row.add_child(drop_btn)
 
 
 func _build_materials_tab() -> void:
@@ -448,33 +559,12 @@ func _build_materials_tab() -> void:
 		row.add_child(drop_btn)
 
 
-func _build_merchant_tab() -> void:
-	var selector_row: HBoxContainer = HBoxContainer.new()
-	selector_row.add_theme_constant_override("separation", 6)
-	_content_box.add_child(selector_row)
-	var merch_types: Array[Array] = [
-		["main_zone_merchant", "Main Zone"],
-		["blacksmith", "Blacksmith"],
-		["caravan_merchant", "Caravan Camp"],
-		["wild_merchant", "Wild Peddler"],
-	]
-	for pair: Array in merch_types:
-		var m_id: String = str(pair[0])
-		var m_btn: Button = Button.new()
-		m_btn.text = str(pair[1])
-		m_btn.toggle_mode = true
-		m_btn.button_pressed = (_current_merchant_type == m_id)
-		m_btn.pressed.connect(func() -> void:
-			_current_merchant_type = m_id
-			refresh_ui()
-		)
-		selector_row.add_child(m_btn)
-
+func _build_merchant_screen() -> void:
 	var stock: Dictionary = merchant_system.get_merchant_stock(_current_merchant_type)
 	var loc_type: String = str(stock.get("location_type", "main_zone"))
 	var potion_price: int = int(stock.get("potion_price_per_charge", MerchantSystem.POTION_PRICE_MAIN_ZONE))
 
-	_add_section_header("%s — Healing Potions (%dg / charge)" % [str(stock.get("title", "Merchant")), potion_price])
+	_add_section_header("Healing Potions (%dg / charge)" % potion_price)
 	var potion_row: HBoxContainer = _add_card_row()
 	var potion_lbl: Label = Label.new()
 	potion_lbl.text = "Potion Charges: %d / %d (%dg per charge)" % [
@@ -504,8 +594,9 @@ func _build_merchant_tab() -> void:
 		var row: HBoxContainer = _add_gear_row(item)
 		var buy_btn: Button = Button.new()
 		buy_btn.text = "Buy (%dg)" % price
+		var captured_idx: int = idx
 		buy_btn.pressed.connect(func() -> void:
-			var res: Dictionary = merchant_system.buy_gear(_active_profile, _current_merchant_type, idx, inventory_manager)
+			var res: Dictionary = merchant_system.buy_gear(_active_profile, _current_merchant_type, captured_idx, inventory_manager)
 			_status_message = "Purchased %s for %dg." % [item.display_name, price] if bool(res.get("success", false)) else "Purchase failed: %s" % str(res.get("reason", ""))
 			item_action_performed.emit("buy_gear", res)
 			_refresh_preserving_focus()
@@ -575,18 +666,29 @@ func _build_merchant_tab() -> void:
 		row.add_child(sell_btn)
 
 
-func _build_bank_tab() -> void:
+func _build_bank_screen() -> void:
+	var is_guest: bool = bool(_active_profile.get("is_guest"))
+	if is_guest:
+		_add_section_header("Shared Bank — Unavailable for Guests")
+		var guest_lbl: Label = Label.new()
+		guest_lbl.name = "GuestBankBlockedLabel"
+		guest_lbl.text = "Guest characters do not have access to the shared Bank. Use your Home's Personal Storage or Drop Item instead."
+		guest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		guest_lbl.add_theme_color_override("font_color", COLOR_WARN)
+		_content_box.add_child(guest_lbl)
+		return
+
 	var in_main_zone: bool = (_current_zone == Terms.ZoneId.MAIN_ZONE)
 	var coop: Node = _get_coop()
 	var shared_bank: Array = (coop.get("shared_bank") as Array) if coop != null else []
 
-	_add_section_header("Shared Bank (%d / %d Shared Slots — Main Zone Only)" % [
+	_add_section_header("Shared Bank (%d / %d Shared Slots — Main Zone Bank Only)" % [
 		shared_bank.size(),
 		InventoryManager.MAX_BANK_SLOTS,
 	])
 	if not in_main_zone:
 		var warn_lbl: Label = Label.new()
-		warn_lbl.text = "Bank access is only available in the Main Zone."
+		warn_lbl.text = "Bank access is only available at the Bank in the Main Zone."
 		warn_lbl.add_theme_color_override("font_color", COLOR_WARN)
 		_content_box.add_child(warn_lbl)
 
@@ -597,10 +699,11 @@ func _build_bank_tab() -> void:
 			var w_btn: Button = Button.new()
 			w_btn.text = "Withdraw"
 			w_btn.disabled = not in_main_zone
+			var captured_i: int = i
 			w_btn.pressed.connect(func() -> void:
-				var ok: bool = inventory_manager.withdraw_from_bank(_active_profile, i, _current_zone)
+				var ok: bool = inventory_manager.withdraw_from_bank(_active_profile, captured_i, _current_zone)
 				_status_message = "Withdrew %s from Bank." % item.display_name if ok else "Cannot withdraw item."
-				item_action_performed.emit("bank_withdraw", {"slot": i, "success": ok})
+				item_action_performed.emit("bank_withdraw", {"slot": captured_i, "success": ok})
 				refresh_ui()
 			)
 			row.add_child(w_btn)
@@ -611,7 +714,7 @@ func _build_bank_tab() -> void:
 			empty_lbl.add_theme_color_override("font_color", COLOR_MUTED)
 			empty_row.add_child(empty_lbl)
 
-	_add_section_header("Deposit from Regular Inventory")
+	_add_section_header("Deposit from Bag")
 	for dep_item: GearItem in inventory_manager.get_inventory_items(_active_profile):
 		var row: HBoxContainer = _add_gear_row(dep_item)
 		var dep_btn: Button = Button.new()
