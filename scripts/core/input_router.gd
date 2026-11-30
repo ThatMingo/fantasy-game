@@ -60,6 +60,7 @@ var _latched_buttons: Dictionary = {}
 var _latched_axes: Dictionary = {}
 var _latched_keys: Dictionary = {}
 var _synthetic_actions: Dictionary = {}
+var _synthetic_actions_queued: Dictionary = {}
 
 # Input context state
 var _global_ui_active: bool = false
@@ -641,7 +642,10 @@ func _record_device_axis(dev: int, axis: int, axis_value: float) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventAction:
 		var act_ev: InputEventAction = event as InputEventAction
-		_synthetic_actions[String(act_ev.action)] = act_ev.pressed
+		var act_name: String = String(act_ev.action)
+		_synthetic_actions[act_name] = act_ev.pressed
+		if act_ev.pressed and not _global_ui_active and not _personal_ui_players.has(0):
+			_synthetic_actions_queued[act_name] = true
 		return
 
 	if event is InputEventKey:
@@ -854,6 +858,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			_current_frames[pid] = _poll_local_player(pid, profile.local_slot, delta)
 	_device_button_queued_press.clear()
+	_synthetic_actions_queued.clear()
 
 
 func _process_personal_ui_navigation(delta: float) -> void:
@@ -1248,7 +1253,7 @@ func _is_player_action_held(
 
 	# 2. P1 keyboard + synthetic InputEventAction
 	if allow_p1_keyboard:
-		if bool(_synthetic_actions.get(action, false)):
+		if bool(_synthetic_actions.get(action, false)) or bool(_synthetic_actions_queued.get(action, false)):
 			return true
 		# Avoid I/K collision only if P2 keyboard fallback is actively used
 		if allow_p2_keyboard:
@@ -1323,6 +1328,7 @@ func reset_router_state() -> void:
 	_latched_axes.clear()
 	_latched_keys.clear()
 	_synthetic_actions.clear()
+	_synthetic_actions_queued.clear()
 	_global_ui_active = false
 	_personal_ui_players.clear()
 	_personal_ui_devices.clear()
